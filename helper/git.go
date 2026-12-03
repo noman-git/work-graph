@@ -24,6 +24,7 @@ type gitRepo struct {
 	BaseRef string     `json:"baseRef,omitempty"`
 	Base    string     `json:"base,omitempty"`
 	Default string     `json:"default,omitempty"`
+	Auto    bool       `json:"baseAuto,omitempty"`
 	Agents  []string   `json:"agents"`
 	Files   []*gitFile `json:"files"`
 	More    int        `json:"more,omitempty"`
@@ -62,22 +63,16 @@ func gitBaseOf(dir, want string) (string, string) {
 }
 
 func gitBase(dir string) (string, string) {
-	var refs []string
-	if r := gitOut(dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); r != "" {
-		refs = append(refs, r)
-	}
-	for _, b := range []string{"main", "dev", "master"} {
-		refs = append(refs, b, "origin/"+b)
-	}
-	for _, r := range refs {
-		if gitOut(dir, "rev-parse", "--verify", "--quiet", r) == "" {
-			continue
-		}
-		if base := gitOut(dir, "merge-base", "HEAD", r); base != "" {
-			return r, base
+	head := gitOut(dir, "rev-parse", "--verify", "--quiet", "HEAD")
+	if up := gitOut(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); up != "" {
+		if base := gitOut(dir, "merge-base", "HEAD", up); base != "" {
+			return up, base
 		}
 	}
-	return "", gitOut(dir, "rev-parse", "--verify", "--quiet", "HEAD")
+	if current := gitOut(dir, "branch", "--show-current"); current != "" && head != "" {
+		return current, head
+	}
+	return "", head
 }
 
 func gitRepoOf(dir, want string) *gitRepo {
@@ -88,6 +83,7 @@ func gitRepoOf(dir, want string) *gitRepo {
 	g := &gitRepo{Root: root, Branch: gitOut(root, "branch", "--show-current")}
 	g.Default, _ = gitBase(root)
 	g.BaseRef, g.Base = gitBaseOf(root, want)
+	g.Auto = want == "" || g.BaseRef != want
 	files := map[string]*gitFile{}
 	get := func(rel string) *gitFile {
 		p := filepath.Join(root, rel)

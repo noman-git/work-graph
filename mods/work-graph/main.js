@@ -5,7 +5,7 @@
 // inspector in place of the sheet, or the Code view.
 
 import { View, div, svg, PathBuilder } from "gpui-kit";
-import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView } from "gpui-base";
+import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView, Popover, InputState, Input } from "gpui-base";
 import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window as hwin } from "herdr";
 import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK, FAIL_TEXT, ATTN, LINE_BG, MUTED, DIM, TEXT_ON_COLOR, TYPE, ink, setTone } from "./model.js";
 import { lanesView, codeView } from "./full.js";
@@ -141,7 +141,13 @@ export default class WorkGraph extends View {
     this.feed = new Feed();
     if (typeof p.terminal === "string") this.feed.address = p.terminal;
     this.feed.fromTab = p.from ?? null;
-    this.feed.bases = () => shared(`${MOD}.bases`) ?? {};
+    // A branch picked in the picker lasts for this view; "Make default" saves it for the repo. "" means the current branch's base.
+    this.viewBases = {};
+    this.feed.bases = () => {
+      const out = { ...(shared(`${MOD}.bases`) ?? {}), ...this.viewBases };
+      for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+      return out;
+    };
     this.m = null;
     this.f = null;
     this.diff = null;
@@ -149,6 +155,9 @@ export default class WorkGraph extends View {
     this.size = null;
     this.scroll = VirtualListScrollHandle.new();
     this.stick = true;
+    this.branchQuery = InputState.new({ placeholder: "Find a branch…" });
+    this.branchQuery.on("change", (_e, cx) => cx.notify());
+    this.branchQuery.on("submit", (_e, cx) => { const first = this.branchMatches()[0]; if (first && this.baseRoot) this.pickBase(this.baseRoot, first, cx); });
     try { this.full = localStorage.getItem(`${MOD}.full`) || "lanes"; } catch { this.full = "lanes"; }
     this.pan = 0;
     try { this.scope = localStorage.getItem(`${MOD}.scope`) || "all"; } catch { this.scope = "all"; }
@@ -201,7 +210,7 @@ export default class WorkGraph extends View {
         else if (c === "plan-tasks" || c === "plan-proposal" || c === "plan-design") { if (this.sheet?.kind === "plan") this.sheet.tab = c.slice(5); }
         else if (c === "firstfile") { const p = this.gitFiles()[0]?.path; if (p) this.fileSheet(p, cx); }
         else if (c.startsWith("base-")) { const r = this.m?.d.git?.[0]?.root; if (r) this.setBase(r, c.slice(5)); }
-        else if (c === "basemenu") { this.baseMenu = !this.baseMenu; const r = this.m?.d.git?.[0]?.root; if (r) this.loadBranches(r, cx); }
+        else if (c === "basemenu") { const r = this.m?.d.git?.[0]?.root; if (r) this.setBaseMenu(!this.baseMenu, r, cx); }
         else if (c === "src-edits" || c === "src-git" || c === "src-edit") { if (this.sheet?.kind === "file") { this.sheet.src = c.slice(4); this.loadSheet(cx); } }
         else if (c === "only-files" || c === "only-all") this.only = c.slice(5);
         else if (c.startsWith("kind-")) this.setKind(c.slice(5) || null);
@@ -319,14 +328,14 @@ export default class WorkGraph extends View {
 
   titleBar(t) {
     const m = this.m, live = Object.values(m.agents).some((g) => g.live);
-    const n = this.gitFiles().length, wide = this.isWide();
+    const n = this.planFiles().length, wide = this.isWide();
     const file = m.plan.kind === "openspec" ? `${m.plan.name}/tasks.md` : `${m.plan.name}.md`;
     return h_flex().h(34).px(10).gap(8).items_center().border_b(1).border_color(t.border).flex_none()
       .child(this.button(t, "plan-name", "Plan", { icon: "plan", sub: `(${file})`, chev: "›", shrink: true, on: this.sheet?.kind === "plan",
         tip: m.plan.path ?? "Show the plan", click: (_e, cx) => { this.openPlan(cx); cx.notify(); } }))
       .child(div().flex_1())
       .when(wide, (el) => el.child(this.seg(t, "full", [{ id: "lanes", label: "Lanes" }, { id: "code", label: "Code" }], this.full === "code" ? "code" : "lanes", (v) => this.setFull(v))))
-      .child(this.button(t, "changes", null, { icon: "diff", count: n, on: this.sheet?.kind === "changes", tip: `Changed files: ${n}`,
+      .child(this.button(t, "changes", null, { icon: "diff", count: n, on: this.sheet?.kind === "changes", tip: `Files this plan changed: ${n}`,
         click: (_e, cx) => { this.openChanges(); cx.notify(); } }))
       .when(live, (el) => el.child(div().w(7).h(7).flex_none().rounded(7).bg(OK).loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(this.expanded
@@ -752,6 +761,11 @@ export default class WorkGraph extends View {
     return this.repoOf(path)?.files.find((f) => f.path === path) ?? null;
   }
 
+  // Every file an agent of this plan wrote: edits and writes by each session on the plan and their subagents.
+  planFiles() {
+    return [...new Set((this.m?.actions ?? []).filter((a) => (a.k === "E" || a.k === "W") && a.path).map((a) => a.path))];
+  }
+
   gitFiles(repos) {
     const g = this.m?.d.git ?? [];
     return repos ? g.length > 0 : g.flatMap((r) => r.files);
@@ -764,7 +778,7 @@ export default class WorkGraph extends View {
 
   scopeBar(t) {
     const n = this.gitFiles().length;
-    return this.seg(t, "scope", [{ id: "all", label: "All files" }, { id: "git", label: this.gitFiles(true) ? `Git changes · ${n}` : "Git changes" }],
+    return this.seg(t, "scope", [{ id: "all", label: `This plan · ${this.planFiles().length}` }, { id: "git", label: this.gitFiles(true) ? `Git · ${n}` : "Git" }],
       this.scope === "git" ? "git" : "all", (v) => this.setScope(v));
   }
 
@@ -852,15 +866,30 @@ export default class WorkGraph extends View {
   // The base branch for each repo root is in shared(), so the panel copy and the wide tab copy agree
   // (localStorage is separate for each set of props).
   baseFor(root) {
+    if (root in this.viewBases) return this.viewBases[root] || null;
+    return this.defaultBase(root);
+  }
+
+  defaultBase(root) {
     return (shared(`${MOD}.bases`) ?? {})[root] ?? null;
   }
 
   setBase(root, ref) {
+    if (ref === (this.defaultBase(root) ?? "")) delete this.viewBases[root];
+    else this.viewBases[root] = ref;
+    this.reloadBase();
+  }
+
+  saveDefault(root, ref) {
     const all = { ...(shared(`${MOD}.bases`) ?? {}) };
-    const repo = (this.m?.d.git ?? []).find((r) => r.root === root);
-    if (repo?.default && ref === repo.default) delete all[root];
-    else all[root] = ref;
+    if (ref) all[root] = ref;
+    else delete all[root];
     setShared(`${MOD}.bases`, all);
+    delete this.viewBases[root];
+    this.reloadBase();
+  }
+
+  reloadBase() {
     this.feed.key = "";
     this.wake?.();
   }
@@ -878,8 +907,8 @@ export default class WorkGraph extends View {
     this.loadSheet(cx);
   }
 
-  fileSheet(path, cx) {
-    this.sheet = { kind: "file", path, seq: null, src: "git", from: "changes" };
+  fileSheet(path, cx, src = "git") {
+    this.sheet = { kind: "file", path, seq: null, src, from: "changes" };
     this.baseMenu = false;
     this.loadSheet(cx);
   }
@@ -911,39 +940,98 @@ export default class WorkGraph extends View {
     });
   }
 
-  baseChip(t, root) {
+  baseRefOf(root) {
     const repo = (this.m.d.git ?? []).find((r) => r.root === root);
-    const ref = this.baseFor(root) ?? repo?.baseRef ?? "HEAD";
-    return this.button(t, `base-${root}`, div().font_family(MONO).font_weight(400).text_size(TYPE.mono).child(ref), { icon: "branch", chev: "▾", on: this.baseMenu,
-      tip: "Branch to compare with. Saved for this repo.",
-      click: (_e, cx) => { this.baseMenu = !this.baseMenu; if (this.baseMenu) { this.baseRemote = ref.startsWith("origin/") ? "origin" : "local"; this.loadBranches(root, cx); } cx.notify(); } });
+    return this.baseFor(root) ?? (this.isAuto(root) ? repo?.default : repo?.baseRef) ?? repo?.baseRef ?? "HEAD";
+  }
+
+  isAuto(root) {
+    return !this.baseFor(root);
+  }
+
+  setBaseMenu(open, root, cx) {
+    this.baseMenu = open;
+    if (open) {
+      this.baseRoot = root;
+      this.baseRemote = this.baseRefOf(root).startsWith("origin/") ? "origin" : "local";
+      this.loadBranches(root, cx);
+      // The search field takes the keyboard once it is drawn: focusing it before that closed the picker.
+      cx.timer.after(30, () => { if (this.baseMenu) this.branchQuery.focus(); });
+    } else this.branchQuery.set_value("");
+    cx.notify();
+  }
+
+  branchMatches() {
+    const b = this.branches?.[this.baseRoot];
+    const repo = (this.m?.d.git ?? []).find((r) => r.root === this.baseRoot);
+    // The "Current branch" row stands for these two, so the list leaves them out.
+    const skip = new Set([repo?.default, repo?.branch].filter(Boolean));
+    const list = (b ? ((this.baseRemote ?? "local") === "origin" ? b.origin : b.local) : []).filter((r) => !skip.has(r));
+    const q = this.branchQuery.value().trim().toLowerCase();
+    return q ? list.filter((r) => r.toLowerCase().includes(q)) : list;
+  }
+
+  pickBase(root, ref, cx) {
+    this.setBase(root, ref);
+    this.setBaseMenu(false, root, cx);
+    if (this.sheet?.kind === "file") { this.sheet.src = this.sheet.ignored ? this.sheet.src : "git"; this.loadSheet(cx); }
+  }
+
+  // The "since main ▾" button and its branch picker: a popover anchored to the button, as GitHub has.
+  baseChip(t, root) {
+    const ref = this.baseRefOf(root);
+    const label = h_flex().gap(6).items_center().child(div().font_family(MONO).font_weight(400).text_size(TYPE.mono).child(ref))
+      .when(this.isAuto(root), (el) => el.child(div().px(4).rounded(4).border(1).border_color(t.input ?? t.border).text_size(TYPE.micro).text_color(t.muted).child("current")));
+    const trigger = this.button(t, `base-${root}`, label,
+      { icon: "branch", chev: "▾", on: this.baseMenu, tip: "Branch to compare with" });
+    return Popover.new(`base-pop-${root}`).trigger(trigger).open(this.baseMenu)
+      .on_open_change((open, cx) => this.setBaseMenu(open, root, cx))
+      .when(this.baseMenu, (el) => el.content(this.baseMenuView(t, root)));
   }
 
   baseMenuView(t, root) {
     const b = this.branches?.[root];
     const origin = (this.baseRemote ?? "local") === "origin";
-    const repo = (this.m.d.git ?? []).find((r) => r.root === root);
-    const cur = this.baseFor(root) ?? repo?.baseRef;
-    const list = b ? (origin ? b.origin : b.local) : [];
-    const pick = (ref) => (_e, cx) => {
-      this.setBase(root, ref);
-      this.baseMenu = false;
-      if (this.sheet?.kind === "file") { this.sheet.src = this.sheet.ignored ? this.sheet.src : "git"; this.loadSheet(cx); }
-      cx.notify();
-    };
-    return v_flex().mx(10).mb(6).p(6).rounded(8).border(1).border_color(t.border).bg(t.background).flex_none()
-      .child(h_flex().gap(6).items_center().pb(4)
-        .child(div().flex_1().px(2).text_size(TYPE.micro).text_color(t.muted).child(`Compare ${root.split("/").pop()} with`))
+    const cur = this.baseRefOf(root);
+    const all = b ? (origin ? b.origin : b.local) : [];
+    const list = this.branchMatches();
+    const auto = this.isAuto(root);
+    const saved = this.defaultBase(root);
+    const repoName = root.split("/").pop();
+    const current = (this.m.d.git ?? []).find((r) => r.root === root)?.default;
+    const tag = (text, strong) => div().flex_none().px(6).rounded(5).text_size(TYPE.micro).text_color(strong ? t.foreground : t.muted).when(strong, (el) => el.bg(t.selected)).child(text);
+    const row = (ref) => h_flex().id(`bl-${ref}`).h(26).flex_none().px(8).gap(8).items_center().rounded(5).cursor_pointer()
+      .when(ref === cur && !auto, (el) => el.bg(t.selected))
+      .hover((x) => x.bg(t.hover)).on_click((_e, cx) => this.pickBase(root, ref, cx))
+      .child(div().w(12).flex_none().text_size(TYPE.label).text_color(t.foreground).child(ref === cur && !auto ? "✓" : ""))
+      .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.mono).text_color(t.foreground).child(ref))
+      .when(ref === saved, (el) => el.child(tag(`default for ${repoName}`, true)))
+      .when(ref === cur && !auto && ref !== saved, (el) => el.child(div().id(`mk-${ref}`).flex_none().px(6).rounded(5).border(1).border_color(t.input ?? t.border)
+        .text_size(TYPE.micro).text_color(t.muted).cursor_pointer().hover((x) => x.text_color(t.foreground).border_color(t.dim))
+        .tooltip(`Save ${ref} as the base for ${repoName}`).on_click((_e, cx) => { this.saveDefault(root, ref); cx.notify(); }).child("Make default")));
+    const autoRow = h_flex().id("bl-auto").h(26).flex_none().px(8).gap(8).items_center().rounded(5).cursor_pointer()
+      .when(auto, (el) => el.bg(t.selected)).hover((x) => x.bg(t.hover)).on_click((_e, cx) => this.pickBase(root, "", cx))
+      .child(div().w(12).flex_none().text_size(TYPE.label).text_color(t.foreground).child(auto ? "✓" : ""))
+      .child(div().flex_none().text_size(TYPE.body).font_weight(500).text_color(t.foreground).child("Current branch"))
+      .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.mono).text_color(t.muted).child(current ?? ""))
+      .tooltip("The upstream of the branch you are on (or the branch itself when it has none): Git shows uncommitted work and commits not pushed yet.");
+    const empty = !b || b.loading ? "Reading branches…" : b.error ? null : !all.length ? (origin ? "No origin branches." : "No local branches.") : !list.length ? (this.branchQuery.value().trim() ? "No branches match." : "No other branches.") : null;
+    return v_flex().w(360).p(8).gap(6).rounded(8).border(1).border_color(t.border).bg(t.popover ?? t.surface ?? t.background).shadow_lg()
+      .child(h_flex().gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.muted).child(`Compare ${root.split("/").pop()} with`))
         .child(this.seg(t, "base", [{ id: "local", label: "Local" }, { id: "origin", label: "Origin" }], origin ? "origin" : "local", (v) => { this.baseRemote = v; })))
-      .when(!b || b.loading, (el) => el.child(div().p(6).text_size(TYPE.body).text_color(t.muted).child("Reading branches…")))
+      .child(Input.new(this.branchQuery).h(28).px(8).rounded(6).border(1).border_color(t.input ?? t.border).bg(t.canvas ?? t.background).text_size(TYPE.body))
       .when(Boolean(b?.error), (el) => el.child(div().p(6).text_size(TYPE.body).text_color(RED).child(b.error)))
-      .when(Boolean(b) && !b.loading && !list.length, (el) => el.child(div().p(6).text_size(TYPE.body).text_color(t.muted).child(origin ? "No origin branches." : "No local branches.")))
-      .child(v_flex().id("base-list").max_h(180).overflow_y_scrollbar().children(list.map((ref) => h_flex().id(`bl-${ref}`).h(24).px(6).gap(8).items_center().rounded(5).cursor_pointer()
-        .hover((x) => x.bg(t.hover)).on_click(pick(ref))
-        .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.mono).text_color(t.foreground).child(ref))
-        .when(ref === b?.default || ref === `origin/${b?.default}`, (el) => el.child(div().text_size(TYPE.micro).text_color(t.muted).child("default")))
-        .when(ref === cur, (el) => el.child(div().text_size(TYPE.label).text_color(t.foreground).child("✓"))))))
-      .child(div().pt(5).mt(4).border_t(1).border_color(t.border).px(2).text_size(TYPE.micro).text_color(t.muted).child("Changes since the merge-base of HEAD and this branch. Uncommitted files are always included."));
+      .child(autoRow)
+      .child(v_flex().id("base-list").h(208).flex_none().overflow_y_scrollbar()
+        .when(Boolean(empty), (el) => el.child(div().p(8).text_size(TYPE.body).text_color(t.muted).child(empty)))
+        .children(list.map(row)))
+      .child(v_flex().gap(4).pt(6).border_t(1).border_color(t.border).px(2)
+        .when(Boolean(saved), (el) => el.child(h_flex().gap(6).items_center().text_size(TYPE.micro).text_color(t.muted)
+          .child(div().flex_1().min_w(0).truncate().child(`Default for ${repoName}: ${saved}`))
+          .child(div().id("bl-clear").flex_none().cursor_pointer().text_color(t.muted).hover((x) => x.text_color(t.foreground))
+            .on_click((_e, cx) => { this.saveDefault(root, null); cx.notify(); }).child("Clear default"))))
+        .child(div().text_size(TYPE.micro).text_color(t.muted).child("A pick lasts for this view. Make default saves it for the repo.")));
   }
 
   sheetMeta(t, a) {
@@ -1002,7 +1090,7 @@ export default class WorkGraph extends View {
         .child(h_flex().gap(6).items_center().flex_wrap().child(seg)
           .when(sh.src === "git", (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
           .when(untracked, (el) => el.child(div().text_size(TYPE.label).text_color(ATTN).child("This file is not tracked by git"))));
-      return box.child(head).when(this.baseMenu && sh.src === "git", (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
+      return box.child(head)
         .child(this.diffBody(t));
     }
     if (!a) return box.child(div().p(16).text_size(TYPE.body).text_color(t.muted).child("This action is gone."));
@@ -1037,15 +1125,15 @@ export default class WorkGraph extends View {
       touched.set(a.path, f);
     }
     const gitList = this.gitFiles();
-    const paths = git ? gitList.map((g) => g.path) : [...new Set([...touched.keys(), ...gitList.map((g) => g.path)])];
+    const paths = git ? gitList.map((g) => g.path) : [...touched.keys()];
     const repos = m.d.git ?? [];
     const row = (p) => {
       const gf = this.gitFile(p), f = touched.get(p) ?? { add: 0, del: 0, acts: m.actions.filter((a) => a.path === p && (a.k === "E" || a.k === "W")) };
-      const add = git && gf ? gf.add : f.add || gf?.add || 0, del = git && gf ? gf.del : f.del || gf?.del || 0;
+      const add = git && gf ? gf.add : f.add, del = git && gf ? gf.del : f.del;
       const who = [...new Set(f.acts.map((a) => a.a))];
       const rel = this.rel(p), repo = repos.length > 1 ? this.repoOf(p)?.root.split("/").pop() : null;
       return h_flex().id(`cf-${p}`).h(38).px(10).gap(8).items_center().cursor_pointer().border_b(1).border_color(t.border).hover((x) => x.bg(t.hover))
-        .on_click((_e, cx) => { this.fileSheet(p, cx); cx.notify(); })
+        .on_click((_e, cx) => { this.fileSheet(p, cx, git ? "git" : "edits"); cx.notify(); })
         .child(div().w(12).flex_none().font_family(MONO).font_weight(700).text_size(TYPE.label).text_color(t.muted).child(gf?.st ?? ""))
         .child(v_flex().id(`cfn-${p}`).flex_1().min_w(0).tooltip(repo ? `${repo}: ${rel}` : rel)
           .child(div().truncate().font_family(MONO).text_size(TYPE.body).text_color(t.foreground).child(rel.split("/").pop()))
@@ -1059,12 +1147,12 @@ export default class WorkGraph extends View {
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
       .child(h_flex().gap(8).items_center().child(div().flex_1().text_size(TYPE.title).font_weight(600).text_color(t.foreground).child("Changes")).child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center().flex_wrap()
-        .child(this.seg(t, "scope", [{ id: "git", label: `Git changes ${gitList.length}` }, { id: "all", label: "All files" }], git ? "git" : "all",
+        .child(this.seg(t, "scope", [{ id: "all", label: `This plan ${this.planFiles().length}` }, { id: "git", label: `Git ${gitList.length}` }], git ? "git" : "all",
           (v) => { this.setScope(v); this.baseMenu = false; }))
         .when(git && Boolean(root), (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
-        .when(!git, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child(this.step || this.f ? "files of the filter, plus git" : "git plus every file an agent wrote"))));
-    const empty = !repos.length ? "The session folder is not a git repo." : "No changed files.";
-    return box.child(head).when(this.baseMenu && git && Boolean(root), (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
+        .when(!git, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child(this.step || this.f ? "what the filter's agents wrote" : "what this plan's agents wrote"))));
+    const empty = !git ? "No agent of this plan has written a file yet." : !repos.length ? "The session folder is not a git repo." : "Git reports no changes.";
+    return box.child(head)
       .child(v_flex().id("changes-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!paths.length, (el) => el.child(div().p(16).text_size(TYPE.body).text_color(t.muted).child(empty)))
         .children(paths.slice(0, 300).map(row)));

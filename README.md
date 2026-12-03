@@ -3,7 +3,7 @@
 A [Herdr](https://herdr.dev) mod that shows what a Claude Code session does against its plan.
 It follows the Claude Code session in the focused terminal and shows the plan's steps, every
 action of the session, its subagents and the other sessions on the same plan (worktrees too),
-the full diff of each edit, and the git changes of the repo since a base branch you pick.
+the full diff of each edit, the files the plan changed, and the git changes of the repo since a base branch.
 
 <p align="center">
   <img src="docs/tour.gif" alt="A captioned tour of the Work Graph panel and wide tab: each click is marked, then the result is outlined" width="760">
@@ -22,7 +22,7 @@ the full diff of each edit, and the git changes of the repo since a base branch 
   - a command's output
   - a subagent's actions
   - a file's diff, with three views: Git (against a base branch), This edit, and All agent edits
-  - the Changes list (git changes, or every file an agent wrote)
+  - the Changes list: the files this plan's agents wrote (the count on the Changes button), or the git changes since a base branch
   - the plan file, with done steps and the current step tinted in their step colors; for an
     OpenSpec change, Tasks, Proposal and Design tabs
 - **Wide tab** (⤢):
@@ -192,7 +192,7 @@ For `keys.json` or `herdr-app do work-graph.<command>`:
 | `firstfile`, `lastfile`, `lastdiff`, `lastcmd`, `lastsub` | Open a file, an edit, a command or a subagent run |
 | `src-git`, `src-edit`, `src-edits` | Pick the view of an open file |
 | `basemenu`, `base-<ref>` | Open the branch menu, or set the base of the first repo |
-| `git`, `allfiles` | Git changes or All files in Changes |
+| `git`, `allfiles` | Git or This plan in Changes and Code |
 | `only-files`, `only-all` | Files only, or all actions, in the wide log |
 | `lanes`, `code` | Lanes or Code in the wide tab |
 
@@ -210,8 +210,10 @@ For `keys.json` or `herdr-app do work-graph.<command>`:
 | `steps <session id>...` | The plan step and progress of each session |
 | `gate` | The PreToolUse hook (reads the hook input on stdin) |
 
-The default base branch is the first of `origin/HEAD`, `main`, `dev`, `master` that exists. The
-branch menu in the mod stores another choice for each repo.
+The default base branch is the upstream of the branch you are on (on `develop`, `origin/develop`),
+so Git shows your uncommitted work and the commits not pushed yet. A branch with no upstream is
+compared with itself (uncommitted work only). In the branch picker, a pick lasts for that view, and
+"Make default" saves a branch for the repo.
 
 To test the mod with a transcript other than the focused terminal's session, write
 `~/.cache/work-graph/test.json` with `{"transcript": "<path>.jsonl", "cwd": "<repo>"}`. Delete

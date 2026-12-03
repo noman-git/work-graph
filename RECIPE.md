@@ -3,7 +3,7 @@
 A panel that shows what the Claude Code session in the focused terminal does against its plan:
 - the plan's steps, and every action of the session, its subagents and other sessions on the same plan, grouped by step
 - the full diff of each edit
-- the git changes of each repo since a base branch you pick
+- the files the plan's agents wrote, and the git changes of each repo since a base branch
 
 It opens as a side panel and expands to a wide tab with lanes. A Claude Code hook (the gate) makes Claude write a step line before it works. The mod reads transcripts, plan files and git, and it never writes to them.
 
@@ -32,7 +32,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
 **Panel** (narrower than 760 px), top to bottom:
 - **Title bar, 34 px:**
   - the button "Plan (name.md) ›" with the document icon (no mod title: the tab bar or the tab names it); the file name is cut with "…" when narrow. It opens the Plan sheet.
-  - Changes: the diff icon and the count, "Changed files: n" on hover
+  - Changes: the diff icon and the number of files the plan's agents wrote, "Files this plan changed: n" on hover
   - a green dot while a session is live
   - ⤢
 - **Step bar:** one segment per plan step, 18 px high, with the step number:
@@ -84,7 +84,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
 
     In "All agent edits", each edit has a title row with the step badge, the ID, the verb and the step title in the step color, on an 11% tint.
   - **Plan:** the plan name (for an OpenSpec change) or the plan title, "n of m done · now step k", and the file path in mono. For an OpenSpec change, tabs Tasks, Proposal and Design (only the files that exist). The body is the file as Markdown (`TextView.markdown`, 12.5 px, selectable). Step lines get `highlight_range`: the main session's current step at 25% of its step color, done steps at 9%. The files are read again on each feed tick, so ticks show at once.
-  - **Changes:** a "Git changes n | All files" switch, with "since" and the branch button "main ▾". Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
+  - **Changes:** a "This plan n | Git n" switch (This plan first: edits and writes by every session on the plan and their subagents; a row opens the file on All agent edits), and on Git "since" with the branch button "main ▾" (a "current" tag when the base is the current branch's). Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
 
 **Wide tab** ("Work Graph", 760 px or wider):
 - **Title bar:** adds a "Lanes | Code" switch, and "⤡ Back to panel" as a button in place of ⤢.
@@ -109,7 +109,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
 - **Filters:**
   - With an agent or kind filter, steps with no matching action are grey and cannot be clicked, in the step bar, the lane names and the Code step list.
   - Lanes always show every action. A filter dims the other chips to 22%.
-- **Base branch:** kept for each repo root in `shared("work-graph.bases")`, so the panel and the wide tab agree. The Changes count, the list and the diffs follow it.
+- **Base branch:** the helper takes the upstream of the current branch (`@{u}`), else the current branch itself (uncommitted work only), else HEAD, and says `baseAuto`. A pick in the picker lasts for the view (`viewBases`); "Make default" saves it for the repo root in `shared("work-graph.bases")`, which every view and worktree reads; "Clear default" removes it; the "Current branch" row goes back to that base. The Changes count, the list and the diffs follow it. "since <branch> ▾" opens a branch picker: a gpui-base `Popover` anchored to the button, 360 px wide, with "Compare <repo> with", Local / Origin, a "Find a branch…" search field (it filters as you type; Enter picks the first match), a "Current branch" row (the upstream of the branch you are on; that branch and the local branch you are on are left out of the list), a list 8 rows high that scrolls, a ✓ on the base in use, "default for <repo>" on the saved default and "Make default" on the branch in use, and a footer with "Clear default" when a default is saved. It closes on Escape, a click outside, or a pick. `work-graph.basemenu` opens and closes it.
 - **Expand and collapse:**
   - ⤢ opens a tab named "Work Graph" (or selects one already open).
   - If the panel is a block in the layout, ⤢ also hides the ancestor of that block that sits in a row, because it takes width from the tabs.
@@ -136,13 +136,13 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
   - It reads `hc get <terminal> --json` for the foreground process, `~/.claude/sessions/<pid>.json` for the session, `~/.claude/projects/*/<id>.jsonl` for the transcript (and its `subagents/`), and the plan file.
   - It runs `git` for the changes (`diff --name-status`, `--numstat`, `status --porcelain -z`, `merge-base`, `for-each-ref`, `check-ignore`).
   - Action diffs come from `toolUseResult.structuredPatch` in the transcript.
-- **Shared keys:** `work-graph.bases` (base branch for each repo root), `work-graph.hidPanel` (the panel ⤢ hid).
+- **Shared keys:** `work-graph.bases` (the saved default base branch for each repo root), `work-graph.hidPanel` (the panel ⤢ hid).
 - **localStorage**, which is separate for each set of props: the Fold chips, Lanes or Code, and Git or All.
 
 ## Watch out
 
 - **Theme colors such as `hover` already have an alpha part.** Never append alpha to them: GPUI rejects the color, and a row in a virtual list then draws nothing, with no error. Use `tint()`, which only adds alpha to a six-digit color.
-- **No floating menus.** This GPUI has no occlusion, so a click on a floating menu also reaches the row under it. The Filter and branch menus open inline.
+- **No floating menus, except a `Popover`.** A plain absolute box has no occlusion, so a click on it also reaches the row under it; the Filter menu opens inline for that reason. The branch picker is a `Popover`, which draws in its own layer. The search field takes focus 30 ms after the picker opens (`cx.timer.after`; the shell has no `setTimeout`): focusing it before it is drawn closed the picker at once.
 - **`on_size_change` reports window px.** Divide by `settings().zoom`, or the lanes and the step bar are too wide at any zoom other than 1.
 - **Each row type needs a fixed height in the row table** (`ROW` in model.js, `DROW` for diffs). A virtual list with a missing height draws nothing.
 - **Install by copying the mod folder.** Herdr does not reload a mod whose folder is a symlink, so copies started earlier keep old code.
@@ -156,7 +156,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
 
 - With Claude Code running in the focused terminal on a `.plans/*.md` plan, the panel shows the plan name, the step bar and the log. A new action shows within 2 s.
 - A click on an Edit row opens its file on "Git". "This edit" shows the hunks of that one call, and "All agent edits" shows one titled block for each edit.
-- In the branch menu, picking another branch changes the Changes count and the diff.
+- In the branch picker, picking another branch changes the Git count, the list and the diff; the Changes button count (the plan's files) does not change.
 - An untracked file shows the amber note. A file in `.gitignore` or outside any repo shows Git off, the tag and the yellow "This file is not tracked by git" line, in the panel and in the wide tab alike.
 - A filter on one agent greys out the steps where that agent did nothing.
 - ⤢ hides the side panel and opens the wide tab with lanes. "⤡ Back to panel" closes only that tab and shows the panel again.

@@ -169,7 +169,7 @@ function code(v, t, now) {
   const git = v.scope === "git";
   const list = git
     ? v.gitFiles().map((g) => files.get(g.path) ?? { path: g.path, acts: [] }).slice(0, 80)
-    : [...files.values()].filter((f) => f.acts.some((a) => a.k !== "R") || f.acts.length > 1).slice(-40);
+    : [...files.values()].filter((f) => f.acts.some((a) => a.k === "E" || a.k === "W")).slice(-40);
   const many = (m.d.git ?? []).length > 1;
   const groups = new Map();
   for (const f of list) {
@@ -213,7 +213,7 @@ function code(v, t, now) {
       .child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).text_color(s.state === "todo" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
       .child(v.hot === `cs:${s.id}` && v.stepLive(s.id, gitPaths) ? v.hint(t, v.step === s.id ? "show all" : "only this step", "filter")
         : div().text_size(TYPE.label).text_color(t.muted).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
-  const empty = git ? (v.gitFiles(true) ? "Git reports no changes." : "The session folder is not a git repo.") : "No files touched yet.";
+  const empty = git ? (v.gitFiles(true) ? "Git reports no changes." : "The session folder is not a git repo.") : "No agent of this plan has written a file yet.";
   const cols = h_flex().id("code-cols").flex_1().min_h(0).w_full().p(14).gap(18).flex_wrap().items_start().overflow_y_scrollbar()
     .children([...groups.entries()].map(([d, fs]) => v_flex().gap(10).flex_none()
       .child(div().text_size(TYPE.label).font_family(MONO).text_color(t.muted).child(d))
