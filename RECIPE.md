@@ -16,12 +16,19 @@ All colors come from `theme()`, except these:
 - session colors `#8fc8ff #c9b8ff #9ad8f5 #e0b8f5 #b0c4ff` and subagent colors `#f2a6e6 #b9adff #7fdcf0 …`
 - status colors: green `#3fae6a` (+, PASS), red `#e5484d` (−, FAIL, back), amber `#e5b440` (running)
 
-Steps and agents never use green, red or amber. Text is the UI font. IDs, commands and paths use Geist Mono; diffs use JetBrains Mono NL from the mod's `fonts/`.
+Steps and agents never use green, red or amber; yellow `#f5d36b` is only for "This file is not tracked by git". Text is the UI font. IDs, commands and paths use Geist Mono; diffs use JetBrains Mono NL from the mod's `fonts/`.
+
+**Controls.** Every control is one of three kinds, each with one look:
+- **Button** (opens or does something): 24 px, 1 px `input` border, `raised` fill, an icon from the mod's `icons/`, then › (opens a sheet) or ▾ (opens a menu), or a count in a round badge.
+- **Switch** (picks one view): one sunken track (`canvas`, 1 px border) with the picked option raised (`selected`). An option that cannot be picked is struck through, with a tooltip.
+- **Toggle** (on or off): a 24 px pill with a checkbox; on is `selected` with a tick, off is an outline with dim text.
+
+Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes is the diff icon and its count, with a border and no fill. Content you click stays quiet and shows a hover hint: log rows get a stronger tint and a "›", step headers a stronger tint and the filter icon, lane names and Code step names "only this step" (or "show all") with the filter icon; lane chips and file cards get a white border.
 
 **Panel** (narrower than 760 px), top to bottom:
 - **Title bar, 34 px:**
-  - "Work Graph" and the plan name in mono. A click on the plan name opens the Plan sheet.
-  - "± Changes n"
+  - the button "Plan (name.md) ›" with the document icon (no mod title: the tab bar or the tab names it); the file name is cut with "…" when narrow. It opens the Plan sheet.
+  - Changes: the diff icon and the count, "Changed files: n" on hover
   - a green dot while a session is live
   - ⤢
 - **Step bar:** one segment per plan step, 18 px high, with the step number:
@@ -33,10 +40,10 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
   When a number does not fit (about 20 steps or more), the segments become 10 px bars, with a line "Step 4 of 20 · title" and "12 done" under them. Past about 60 steps they wrap.
 - **Filter row:**
   - tokens with ×: step, agent, kinds
-  - "＋ Filter"
-  - "Fold" with three chips: Reads, Subagents, Tests (on by default)
+  - the button "Filter ▾" with the filter icon
+  - "Fold" with three toggles: Reads, Subagents, Tests (on by default)
 
-  "＋ Filter" opens inline. It has two columns:
+  "Filter ▾" opens inline. It has two columns:
   - **Agent:** All, main, other sessions, subagents
   - **Action:** checkboxes with counts for Git file edits, Non-git file edits, Reads, Commands, Tests, Subagents
 - **Route log:** a virtual list.
@@ -62,20 +69,20 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
     - "‹ Changes" or the edit's ID
     - the git letter and the file name, with the folder in grey
     - +a −d
-    - three views: "Git", "This edit" (from an edit), "All agent edits"
-    - with Git, "since ⎇ main ▾". The menu has Local or Origin and the branch list, with "default" and ✓.
+    - a switch with three views: "Git", "This edit" (from an edit), "All agent edits"
+    - with Git, "since" and the branch button "main ▾". The menu has a Local | Origin switch and the branch list, with "default" and ✓.
 
     The diff has line numbers, red and green lines and hunk heads, and scrolls sideways. Notes appear for these cases:
     - an untracked file (amber)
-    - a file git cannot show (grey, with an "ignored" or "no git" tag; Git is off)
+    - a file git cannot show: Git is struck through in the switch, and "This file is not tracked by git" in yellow after it
     - "No change in this file since develop"
 
     In "All agent edits", each edit has a title row with the step badge, the ID, the verb and the step title in the step color, on an 11% tint.
   - **Plan:** the plan name (for an OpenSpec change) or the plan title, "n of m done · now step k", and the file path in mono. For an OpenSpec change, tabs Tasks, Proposal and Design (only the files that exist). The body is the file as Markdown (`TextView.markdown`, 12.5 px, selectable). Step lines get `highlight_range`: the main session's current step at 25% of its step color, done steps at 9%. The files are read again on each feed tick, so ticks show at once.
-  - **Changes:** "Git changes n" or "All files", with "since ⎇ main ▾". Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
+  - **Changes:** a "Git changes n | All files" switch, with "since" and the branch button "main ▾". Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
 
 **Wide tab** ("Work Graph", 760 px or wider):
-- **Title bar:** adds a Lanes or Code switch and "⤡ Back to panel".
+- **Title bar:** adds a "Lanes | Code" switch, and "⤡ Back to panel" as a button in place of ⤢.
 - **Lanes view:**
   - **Lanes**, up to 40% of the height. There are 290 px lane names on the left, each with a badge, the title, and the count and +/−. To the right, one lane per step:
     - chips left to right in time order, with the main session's chips in the step color
@@ -83,7 +90,7 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
     - grey lines between the main session's chips, a red curve for a back-link
     - #5, #10 marks along the top
     - a dashed amber "now" line
-  - Under the lanes, the **log** (470 px) with "All | Files", the filter row and the Fold chips, and the **inspector** on the right in place of the sheet.
+  - Under the lanes, the **log** (470 px) with the "All | Files" switch, the filter row and the Fold toggles, and the **inspector** on the right in place of the sheet.
 - **Code view:** step names on the left, and file cards in columns by folder, at full width. A card has the file name, its git letter, the step badges, the last IDs, and +/− with "uncommitted" or "committed". The inspector opens under the cards, at 55% of the height.
 
 ## How it behaves
@@ -137,12 +144,15 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
 - **Steps come only from step lines and plan boxes. Nothing is guessed.** A session with no step line has all its actions in "No step".
 - **Releases come from a tag.** A `v*` tag runs `.github/workflows/release.yml`, which builds the helper for macOS, Linux and Windows (amd64 and arm64) with `scripts/build-release.sh` and creates the GitHub release. The install scripts read that release, so a change reaches users only after a new tag.
 
+- **No `on_hover` inside a virtual list.** Herdr refuses a handler registered from a virtual list's item renderer (the rows are rebuilt every frame), and the row then draws nothing. The log's hover hints are style-only: the hint has no color of its own and takes the row's `.hover()` text color. Lane names and Code steps are plain elements, so they use `on_hover`.
+- **A new wide tab has no terminal of its own.** ⤢ passes the panel's terminal and its tab in the props, and the feed falls back to a terminal of that tab, or of the focused tab, until a terminal gets focus.
+
 ## Done when
 
 - With Claude Code running in the focused terminal on a `.plans/*.md` plan, the panel shows the plan name, the step bar and the log. A new action shows within 2 s.
 - A click on an Edit row opens its file on "Git". "This edit" shows the hunks of that one call, and "All agent edits" shows one titled block for each edit.
 - In the branch menu, picking another branch changes the Changes count and the diff.
-- An untracked file shows the amber note. A file in `.gitignore` or outside any repo shows Git off, the tag and the grey note, in the panel and in the wide tab alike.
+- An untracked file shows the amber note. A file in `.gitignore` or outside any repo shows Git off, the tag and the yellow "This file is not tracked by git" line, in the panel and in the wide tab alike.
 - A filter on one agent greys out the steps where that agent did nothing.
 - ⤢ hides the side panel and opens the wide tab with lanes. "⤡ Back to panel" closes only that tab and shows the panel again.
 - With the gate hook on, an Edit with no step line after the last ticked box is stopped with "Work Graph: step n was checked and no step line follows".

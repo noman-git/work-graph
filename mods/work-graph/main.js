@@ -4,7 +4,7 @@
 // and a sheet for one action, one file or the Changes list. Wide tab: lanes above the log and an
 // inspector in place of the sheet, or the Code view.
 
-import { View, div, PathBuilder } from "gpui-kit";
+import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView } from "gpui-base";
 import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window as hwin } from "herdr";
 import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK } from "./model.js";
@@ -14,6 +14,9 @@ const MOD = "work-graph";
 const TAB = "Work Graph";
 const MONO = "Geist Mono";
 const BIN = "work-graph";
+// Icons in this mod's icons/ folder; svg() paths start at Herdr's folder.
+const ICON = (name) => `mods/${MOD}/icons/${name}.svg`;
+const CLEAR = "#00000000";
 
 // The helper: on PATH first, then the usual install folders; the .exe names are for Windows.
 let helperPath = null;
@@ -79,7 +82,14 @@ class Feed {
   }
 
   target() {
-    const t = focused()?.terminal;
+    const f = focused();
+    let t = f?.terminal;
+    // No terminal has focus (this view's own tab, or a mod pane): until one does, use a terminal
+    // of the tab this view was opened from, else of the focused tab.
+    if (!t && !this.address) {
+      const all = panes();
+      t = all.find((p) => p.tab === this.fromTab && p.terminal)?.terminal ?? all.find((p) => p.tab === f?.tab && p.terminal)?.terminal;
+    }
     if (t && !t.includes("/")) this.address = t;
     return this.address;
   }
@@ -129,6 +139,8 @@ export default class WorkGraph extends View {
     this.expanded = Boolean(p.expanded);
     this.from = p.from ?? null;
     this.feed = new Feed();
+    if (typeof p.terminal === "string") this.feed.address = p.terminal;
+    this.feed.fromTab = p.from ?? null;
     this.feed.bases = () => shared(`${MOD}.bases`) ?? {};
     this.m = null;
     this.f = null;
@@ -149,6 +161,7 @@ export default class WorkGraph extends View {
     this.chkX = new Set();
     this.only = "all";
     this.kinds = new Set();
+    this.hot = null;
     cx.spawn(async (cx) => {
       if (checking()) return;
       for (;;) {
@@ -231,7 +244,8 @@ export default class WorkGraph extends View {
     const tabs = spaces().find((s) => s.id === f?.space)?.tabs ?? [];
     const open = tabs.find((t) => t.name === TAB && panes().some((p) => p.tab === t.id && p.mod === MOD));
     if (open) return run("tab.select", { id: open.id });
-    return run("tab.new", { name: TAB, mod: MOD, props: { expanded: true, from: f?.tab ?? null } });
+    // The new tab has no terminal of its own, so it starts on the terminal this copy follows.
+    return run("tab.new", { name: TAB, mod: MOD, props: { expanded: true, from: f?.tab ?? null, terminal: this.feed.address } });
   }
 
   // localStorage is per props, so the panel copy and the wide tab copy share the flag through shared().
@@ -304,27 +318,19 @@ export default class WorkGraph extends View {
 
   titleBar(t) {
     const m = this.m, live = Object.values(m.agents).some((g) => g.live);
-    const n = this.gitFiles().length, on = this.sheet?.kind === "changes";
+    const n = this.gitFiles().length, wide = this.isWide();
+    const file = m.plan.kind === "openspec" ? `${m.plan.name}/tasks.md` : `${m.plan.name}.md`;
     return h_flex().h(34).px(10).gap(8).items_center().border_b(1).border_color(t.border).flex_none()
-      .child(div().text_size(13).font_weight(600).text_color(t.foreground).child("Work Graph"))
-      .child(div().id("plan-name").flex_1().min_w(0).truncate().text_size(11.5).font_family(MONO).cursor_pointer()
-        .text_color(this.sheet?.kind === "plan" ? t.foreground : t.dim).hover((x) => x.text_color(t.foreground)).tooltip("Show the plan")
-        .on_click((_e, cx) => { this.openPlan(cx); cx.notify(); })
-        .child(`${m.plan.kind === "openspec" ? "openspec · " : ""}${m.plan.name}`))
-      .when(this.isWide(), (el) => el.child(h_flex().gap(2)
-        .child(this.chip(t, "full:lanes", "Lanes", this.full !== "code", (_e, cx) => { this.setFull("lanes"); cx.notify(); }))
-        .child(this.chip(t, "full:code", "Code", this.full === "code", (_e, cx) => { this.setFull("code"); cx.notify(); }))))
-      .child(h_flex().id("changes").h(24).px(7).gap(5).items_center().rounded(6).cursor_pointer().text_size(12)
-        .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected ?? t.hover))
-        .hover((x) => x.bg(t.hover)).tooltip("Changed files")
-        .on_click((_e, cx) => { this.openChanges(); cx.notify(); })
-        .child(div().font_family(MONO).font_weight(700).child("±")).child(`Changes ${n}`))
-      .when(live, (el) => el.child(div().w(7).h(7).rounded(7).bg(OK).loop("opacity", { from: 0.35, to: 1, period: 1600 })))
-      .child(h_flex().id("size").h(24).px(this.expanded ? 8 : 0).when(!this.expanded, (el) => el.w(24)).gap(5).items_center().justify_center().rounded(6).cursor_pointer().text_color(t.muted).text_size(this.expanded ? 12 : 13)
-        .when(this.expanded, (el) => el.border_1().border_color(t.border))
-        .hover((x) => x.bg(t.hover).text_color(t.foreground)).tooltip(this.expanded ? "Back to the side panel" : "Open wide")
-        .on_click((_e, cx) => { this.toggleSize(); cx.notify(); })
-        .child(this.expanded ? "⤡ Back to panel" : "⤢"));
+      .child(this.button(t, "plan-name", "Plan", { icon: "plan", sub: `(${file})`, chev: "›", shrink: true, on: this.sheet?.kind === "plan",
+        tip: m.plan.path ?? "Show the plan", click: (_e, cx) => { this.openPlan(cx); cx.notify(); } }))
+      .child(div().flex_1())
+      .when(wide, (el) => el.child(this.seg(t, "full", [{ id: "lanes", label: "Lanes" }, { id: "code", label: "Code" }], this.full === "code" ? "code" : "lanes", (v) => this.setFull(v))))
+      .child(this.ghost(t, "changes", [svg(ICON("diff")).size(13).flex_none(), this.count(t, n)], `Changed files: ${n}`,
+        (_e, cx) => { this.openChanges(); cx.notify(); }, true))
+      .when(live, (el) => el.child(div().w(7).h(7).flex_none().rounded(7).bg(OK).loop("opacity", { from: 0.35, to: 1, period: 1600 })))
+      .child(this.expanded
+        ? this.button(t, "size", "⤡ Back to panel", { tip: "Back to the side panel", click: (_e, cx) => { this.toggleSize(); cx.notify(); } })
+        : this.ghost(t, "size", ["⤢"], "Open wide", (_e, cx) => { this.toggleSize(); cx.notify(); }));
   }
 
   // Wide enough for a number in each segment, else thin bars (hover shows the step), wrapping past ~60 steps.
@@ -342,7 +348,8 @@ export default class WorkGraph extends View {
         .bg(fill ?? t.hover).border(sel || s.state === "current" ? 1.5 : 0).border_color(sel ? t.foreground : s.color)
         .when(s.state === "current", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1600 }))
         .text_size(10.5).font_family(MONO).font_weight(700).text_color(s.state === "done" ? "#0f1013" : s.state === "todo" ? t.dim : s.color)
-        .tooltip(`Step ${s.id} · ${s.title}${live ? "" : ` · nothing from ${this.f ? this.agentName(this.f) : "the filter"} here`}`)
+        .tooltip(live ? `Show only step ${s.id} · ${s.title}` : `Step ${s.id} · ${s.title} · nothing from ${this.f ? this.agentName(this.f) : "the filter"} here`)
+        .when(live && !sel, (el) => el.hover((x) => x.border(1.5).border_color(t.foreground)))
         .when(!live, (el) => el.opacity(0.25).cursor_default())
         .when(live, (el) => el.on_click((_e, cx) => { this.setStep(s.id); cx.notify(); }))
         .when(!compact, (el) => el.child(s.id));
@@ -366,16 +373,15 @@ export default class WorkGraph extends View {
 
   filterBar(t, wide) {
     const m = this.m;
-    const fold = (k, label, tip) => this.chip(t, `fold:${k}`, label, this.fold[k], (_e, cx) => { this.setFold(k); cx.notify(); }).tooltip(tip);
+    const fold = (k, label, tip) => this.toggle(t, `fold:${k}`, label, this.fold[k], () => this.setFold(k), tip);
     const files = wide && this.only === "files";
     return h_flex().id("filters").min_h(36).px(10).py(5).gap(5).items_center().flex_wrap().border_b(1).border_color(t.border).flex_none()
-      .when(wide, (el) => el.child(h_flex().gap(2)
-        .child(this.chip(t, "only:all", "All", !files, (_e, cx) => { this.only = "all"; this.rebuild(); cx.notify(); }))
-        .child(this.chip(t, "only:files", "Files", files, (_e, cx) => { this.only = "files"; this.rebuild(); cx.notify(); }).tooltip("Only the actions that changed a file"))))
+      .when(wide, (el) => el.child(this.seg(t, "only", [{ id: "all", label: "All" }, { id: "files", label: "Files", tip: "Only the actions that changed a file" }],
+        files ? "files" : "all", (v) => { this.only = v; this.rebuild(); })))
       .when(Boolean(this.step), (el) => el.child(this.token(t, "tok-step", this.badge(m.step(this.step), 14), `Step ${this.step}`, () => this.setStep(null))))
       .when(Boolean(this.f), (el) => el.child(this.token(t, "tok-who", this.letter(t, this.f), this.agentName(this.f), () => this.setFilter(null))))
       .when(this.kinds.size > 0, (el) => el.child(this.token(t, "tok-kind", div().text_size(10.5).text_color(t.dim).child("Action"), KINDS.filter((k) => this.kinds.has(k.id)).map((k) => k.label).join(", "), () => this.setKind(null))))
-      .child(this.chip(t, "filter-menu", "＋ Filter", this.menu, (_e, cx) => { this.menu = !this.menu; cx.notify(); }))
+      .child(this.button(t, "filter-menu", "Filter", { icon: "filter", chev: "▾", on: this.menu, tip: "Show only some agents or kinds of action", click: (_e, cx) => { this.menu = !this.menu; cx.notify(); } }))
       .child(div().flex_1())
       .when(files, (el) => el.child(div().text_size(11).text_color(t.dim).child("File edits only, in time order")))
       .when(!files, (el) => el.child(div().text_size(11).text_color(t.dim).child("Fold"))
@@ -462,8 +468,7 @@ export default class WorkGraph extends View {
           .child(`${done} of ${steps.length} done${cur ? ` · now step ${cur.id}` : ""}`))
         .child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center()
-        .when(files.length > 1, (el) => el.child(h_flex().gap(2).children(files.map((f) =>
-          this.chip(t, `plan:${f.id}`, f.label, f.id === tab?.id, (_e, cx) => { sh.tab = f.id; cx.notify(); })))))
+        .when(files.length > 1, (el) => el.child(this.seg(t, "plan-tabs", files.map((f) => ({ id: f.id, label: f.label })), tab?.id, (v) => { sh.tab = v; })))
         .child(div().id("plan-path").flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).tooltip(tab?.path ?? "").child(tab ? this.rel(tab.path) : "")));
     if (!docs) return box.child(head).child(div().p(16).text_size(12).text_color(t.dim).child("Reading the plan…"));
     if (!tab) return box.child(head).child(div().p(16).text_size(12).text_color(t.dim).child("Could not read the plan file."));
@@ -502,13 +507,88 @@ export default class WorkGraph extends View {
       .text_size(size * (long ? 0.5 : String(s.id).length > 1 ? 0.45 : 0.55)).font_family(MONO).font_weight(700).text_color(todo ? "#8d929c" : ring ? s.color : "#0f1013").child(s.id);
   }
 
-  chip(t, id, text, on, action, color) {
-    return div().id(id).h(22).px(7).flex().flex_none().items_center().gap(4).rounded(6).text_size(11.5).cursor_pointer()
-      .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected ?? t.hover).border(1).border_color(t.border))
-      .hover((s) => s.bg(t.hover)).on_click(action)
-      .when(Boolean(color), (el) => el.child(div().font_family(MONO).font_weight(700).text_color(color).child(id.split(":").pop())))
+  // ---- controls: every control is a button, a switch (seg) or a toggle, each with one look
+  // (the "Work Graph Controls" artifact). Icon-only actions (⤢, ⤡, ✕) use ghost().
+
+  // A bordered button: icon, label, a dim mono part (sub), a count badge, then › or ▾.
+  // shrink: the button may get narrower than its content, and sub is cut with "…".
+  button(t, id, label, o = {}) {
+    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).cursor_pointer()
+      .when(o.shrink, (el) => el.min_w(0).flex_shrink_1()).when(!o.shrink, (el) => el.flex_none())
+      .border(1).border_color(o.on ? t.dim : t.input ?? t.border).bg(o.on ? t.selected ?? t.raised : t.raised ?? t.surface)
+      .text_size(12).font_weight(500).text_color(t.foreground)
+      .hover((x) => x.border_color(t.dim))
+      .when(Boolean(o.tip), (el) => el.tooltip(o.tip))
+      .when(Boolean(o.click), (el) => el.on_click(o.click))
+      .when(Boolean(o.icon), (el) => el.child(svg(ICON(o.icon)).size(13).flex_none().text_color(t.muted)))
+      .when(label != null, (el) => el.child(div().flex_none().child(label)))
+      .when(Boolean(o.sub), (el) => el.child(div().min_w(0).truncate().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.muted).child(o.sub)))
+      .when(o.count != null, (el) => el.child(this.count(t, o.count)))
+      .when(Boolean(o.chev), (el) => el.child(div().flex_none().text_color(t.dim).child(o.chev)));
+  }
+
+  // A plain icon action with a hover background; bordered: a thin border and no fill (Changes).
+  ghost(t, id, kids, tip, click, bordered) {
+    return h_flex().id(id).h(24).min_w(24).px(bordered ? 6 : 0).gap(5).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
+      .text_size(13).text_color(t.muted)
+      .when(bordered, (el) => el.border(1).border_color(t.input ?? t.border))
+      .hover((x) => x.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip).on_click(click).children(kids);
+  }
+
+  // Hover hints: the row, header or lane under the pointer (this.hot) shows what a click does.
+  // GPUI has no group hover, so each one reports its own hover and the view redraws.
+  hover(key) {
+    return (on, cx) => {
+      if (on && this.hot !== key) { this.hot = key; cx.notify(); }
+      else if (!on && this.hot === key) { this.hot = null; cx.notify(); }
+    };
+  }
+
+  hint(t, text, icon) {
+    return h_flex().flex_none().gap(4).items_center().text_size(11).text_color(t.muted)
+      .when(Boolean(icon), (el) => el.child(svg(ICON(icon)).size(11).flex_none()))
       .child(text);
   }
+
+  count(t, n) {
+    return div().h(16).min_w(18).px(5).flex_none().flex().items_center().justify_center().rounded(8)
+      .bg(t.selected ?? t.hover).font_family(MONO).font_weight(600).text_size(10.5).text_color(t.muted).child(String(n));
+  }
+
+  // One view out of a few: a sunken track with the picked option raised. options: [{ id, label,
+  // tip?, off? }]; off is the tooltip of an option that cannot be picked (struck through, no click).
+  seg(t, id, options, picked, pick) {
+    return h_flex().id(id).h(24).p(2).gap(2).flex_none().items_center().rounded(7)
+      .border(1).border_color(t.input ?? t.border).bg(t.canvas ?? t.background)
+      .children(options.map((o) => {
+        const on = o.id === picked;
+        return div().id(`${id}:${o.id}`).h(18).px(8).flex().flex_none().items_center().rounded(5).text_size(12).font_weight(500)
+          .border(1).border_color(on ? t.input ?? t.border : CLEAR).bg(on ? t.selected ?? t.raised : CLEAR)
+          .text_color(on ? t.foreground : t.muted)
+          .when(Boolean(o.off), (el) => el.text_color(t.dim).opacity(0.55).line_through().tooltip(o.off))
+          .when(!o.off && Boolean(o.tip), (el) => el.tooltip(o.tip))
+          .when(!on && !o.off, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => { pick(o.id, cx); cx.notify(); }))
+          .child(o.label);
+      }));
+  }
+
+  // On or off: a pill with a checkbox; on is filled with a tick, off is an outline with dim text.
+  toggle(t, id, label, on, flip, tip) {
+    const box = div().w(12).h(12).flex_none().rounded(3).border(1).border_color(on ? t.foreground : t.dim).bg(on ? t.foreground : CLEAR)
+      .flex().items_center().justify_center()
+      .when(on, (el) => el.child(svg(ICON("check")).size(10).text_color(t.background)));
+    return h_flex().id(id).h(24).pl(7).pr(9).gap(5).flex_none().items_center().rounded(12).cursor_pointer()
+      .border(1).border_color(on ? t.dim : t.input ?? t.border).bg(on ? t.selected ?? t.hover : CLEAR)
+      .text_size(12).font_weight(500).text_color(on ? t.foreground : t.dim)
+      .hover((x) => x.border_color(t.muted).text_color(t.foreground))
+      .when(Boolean(tip), (el) => el.tooltip(tip))
+      .on_click((_e, cx) => { flip(); cx.notify(); })
+      .child(box).child(label);
+  }
+
+
 
 
 
@@ -585,11 +665,12 @@ export default class WorkGraph extends View {
     const lines = r.pieces.map((p) => this.pieceEl(p, r.h, gw));
     const row = div().relative().w_full().h(r.h).children(lines);
     if (r.type === "head") {
-      const s = r.step;
-      return row.bg(tint(r.back ? RED : s.color, r.back ? "1f" : "1c"))
-        .child(h_flex().absolute().left(gw).right(0).top(0).h(r.h).pl(6).pr(14).gap(7).items_center()
+      const s = r.step, tip = this.step === s.id ? "Click to show all steps" : `Click to show only step ${s.id}`;
+      return row.bg(tint(r.back ? RED : s.color, r.back ? "1f" : "1c")).hover((x) => x.bg(tint(r.back ? RED : s.color, "33")))
+        .child(h_flex().absolute().left(gw).right(0).top(0).h(r.h).pl(6).pr(14).gap(7).items_center().text_color(CLEAR).hover((x) => x.text_color(t.muted))
           .child(this.badge(s, 16))
-          .child(div().id(`hd-${r.y}`).flex_1().min_w(0).truncate().text_size(12).font_weight(600).text_color(r.back ? "#f0a0a3" : s.id === "0" ? t.muted : s.color).tooltip(r.text).child(r.text))
+          .child(div().id(`hd-${r.y}`).flex_1().min_w(0).truncate().text_size(12).font_weight(600).text_color(r.back ? "#f0a0a3" : s.id === "0" ? t.muted : s.color).tooltip(`${r.text}\n${tip}`).child(r.text))
+          .child(svg(ICON("filter")).size(11).flex_none())
           .child(this.rightCol(this.letter(t, r.session, 11.5))));
     }
     const bg = tint((r.step ?? r.a?.step)?.color ?? t.dim, "0f");
@@ -611,17 +692,20 @@ export default class WorkGraph extends View {
     }
     if (r.type === "checks") {
       const fails = r.list.filter((x) => x.st === "fail").length, open = this.chkX.has(a.seq), running = r.list.some((x) => x.st === "run");
-      return row.bg(bg).child(this.marker(t, r)).child(line
+      return row.bg(bg).hover((x) => x.bg(tint(a.step?.color ?? t.dim, "24"))).child(this.marker(t, r)).child(line
         .child(div().w(38).flex_none().text_size(11).text_color(t.dim).child("ran"))
         .child(h_flex().id(`nm-c${a.seq}`).flex_1().min_w(0).gap(5).items_center().tooltip(r.list.map((x) => `${x.lid}  ${x.t}`).join("\n"))
           .child(div().truncate().child(`${r.list.length} checks`)).child(div().text_size(10).text_color(t.dim).child(open ? "▾" : "▸")))
-        .child(this.rightCol(running ? this.pill(t, "run") : fails ? h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${r.list.length - fails} ok`)).child(this.pill(t, "fail")) : this.pill(t, "ok"))));
+        .child(this.rightCol(running ? this.pill(t, "run") : fails ? h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${r.list.length - fails} ok`)).child(this.pill(t, "fail")) : this.pill(t, "ok")))
+      );
     }
     const sel = this.sheet?.seq === a.seq;
-    return row.bg(sel ? t.selected ?? t.hover : bg).when(Boolean(ring), (el) => el.child(ring)).child(this.marker(t, r)).child(line
+    return row.bg(sel ? t.selected ?? t.hover : bg).when(!sel, (el) => el.hover((x) => x.bg(tint(a.step.color, "24")))).when(Boolean(ring), (el) => el.child(ring)).child(this.marker(t, r))
+      .child(line.text_color(CLEAR).hover((x) => x.text_color(t.muted))
       .child(div().w(38).flex_none().text_size(11).text_color(t.dim).child(VERB[a.k] ?? a.k))
       .child(div().flex_1().min_w(0).flex().text_color(a.step.id === "0" ? t.muted : t.foreground).child(this.rowName(t, a, a.seq)))
-      .child(this.rightCol(this.rowRight(t, a))));
+      .child(this.rightCol(this.rowRight(t, a)))
+      .child(div().w(10).flex_none().text_size(12).child(sel ? "" : "›")));
   }
 
   routeLog(t, now) {
@@ -678,9 +762,8 @@ export default class WorkGraph extends View {
 
   scopeBar(t) {
     const n = this.gitFiles().length;
-    return h_flex().gap(2).items_center()
-      .child(this.chip(t, "scope:all", "All files", this.scope !== "git", (_e, cx) => { this.setScope("all"); cx.notify(); }))
-      .child(this.chip(t, "scope:git", this.gitFiles(true) ? `Git changes · ${n}` : "Git changes", this.scope === "git", (_e, cx) => { this.setScope("git"); cx.notify(); }));
+    return this.seg(t, "scope", [{ id: "all", label: "All files" }, { id: "git", label: this.gitFiles(true) ? `Git changes · ${n}` : "Git changes" }],
+      this.scope === "git" ? "git" : "all", (v) => this.setScope(v));
   }
 
 
@@ -829,11 +912,9 @@ export default class WorkGraph extends View {
   baseChip(t, root) {
     const repo = (this.m.d.git ?? []).find((r) => r.root === root);
     const ref = this.baseFor(root) ?? repo?.baseRef ?? "HEAD";
-    return h_flex().id(`base-${root}`).h(22).px(7).gap(5).items_center().rounded(6).border(1).border_color(t.border).cursor_pointer()
-      .font_family(MONO).text_size(11).text_color(t.foreground).when(this.baseMenu, (el) => el.bg(t.selected ?? t.hover))
-      .hover((x) => x.bg(t.hover)).tooltip("Branch to compare with. Saved for this repo.")
-      .on_click((_e, cx) => { this.baseMenu = !this.baseMenu; if (this.baseMenu) { this.baseRemote = ref.startsWith("origin/") ? "origin" : "local"; this.loadBranches(root, cx); } cx.notify(); })
-      .child(div().text_color(t.dim).child("⎇")).child(ref).child(div().text_size(9).text_color(t.dim).child("▾"));
+    return this.button(t, `base-${root}`, div().font_family(MONO).font_weight(400).text_size(11.5).child(ref), { icon: "branch", chev: "▾", on: this.baseMenu,
+      tip: "Branch to compare with. Saved for this repo.",
+      click: (_e, cx) => { this.baseMenu = !this.baseMenu; if (this.baseMenu) { this.baseRemote = ref.startsWith("origin/") ? "origin" : "local"; this.loadBranches(root, cx); } cx.notify(); } });
   }
 
   baseMenuView(t, root) {
@@ -851,8 +932,7 @@ export default class WorkGraph extends View {
     return v_flex().mx(10).mb(6).p(6).rounded(8).border(1).border_color(t.border).bg(t.background).flex_none()
       .child(h_flex().gap(6).items_center().pb(4)
         .child(div().flex_1().px(2).text_size(10.5).text_color(t.dim).child(`Compare ${root.split("/").pop()} with`))
-        .child(this.chip(t, "base:local", "Local", !origin, (_e, cx) => { this.baseRemote = "local"; cx.notify(); }))
-        .child(this.chip(t, "base:origin", "Origin", origin, (_e, cx) => { this.baseRemote = "origin"; cx.notify(); })))
+        .child(this.seg(t, "base", [{ id: "local", label: "Local" }, { id: "origin", label: "Origin" }], origin ? "origin" : "local", (v) => { this.baseRemote = v; })))
       .when(!b || b.loading, (el) => el.child(div().p(6).text_size(11.5).text_color(t.dim).child("Reading branches…")))
       .when(Boolean(b?.error), (el) => el.child(div().p(6).text_size(11.5).text_color(RED).child(b.error)))
       .when(Boolean(b) && !b.loading && !list.length, (el) => el.child(div().p(6).text_size(11.5).text_color(t.dim).child(origin ? "No origin branches." : "No local branches.")))
@@ -864,20 +944,20 @@ export default class WorkGraph extends View {
       .child(div().pt(5).mt(4).border_t(1).border_color(t.border).px(2).text_size(10.5).text_color(t.dim).child("Changes since the merge-base of HEAD and this branch. Uncommitted files are always included."));
   }
 
-  note(t, text, warn) {
-    return div().mx(10).mt(8).px(10).py(7).rounded(7).text_size(11.5).bg(warn ? tint(RUN, "22") : t.selected ?? t.hover).text_color(warn ? "#ecd9a6" : t.muted).flex_none().child(text);
+  note(t, text) {
+    return div().mx(10).mt(8).px(10).py(7).rounded(7).text_size(11.5).bg(tint(RUN, "22")).text_color("#ecd9a6").flex_none().child(text);
   }
 
   sheetMeta(t, a) {
     return h_flex().gap(6).items_center()
       .child(this.letter(t, a.a, 11.5))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`${VERB[a.k] ?? a.k} · ${a.s === "0" ? "no step" : `step ${a.s}`} · ${a.st === "run" ? "running" : a.st === "fail" ? "failed" : "done"}`))
-      .child(this.chip(t, `only-${a.s}`, `Only step ${a.s}`, false, (_e, cx) => { this.closeSheet(); this.step = a.s; this.rebuild(); cx.notify(); }));
+      .when(a.s !== "0", (el) => el.child(this.button(t, `only-${a.s}`, `Only step ${a.s}`, { icon: "filter", tip: "Show only this step in the log",
+        click: (_e, cx) => { this.closeSheet(); this.step = a.s; this.rebuild(); cx.notify(); } })));
   }
 
   closeBtn(t) {
-    return div().id("sheet-close").w(22).h(22).flex().items_center().justify_center().rounded(5).cursor_pointer().text_color(t.dim)
-      .hover((x) => x.bg(t.hover).text_color(t.foreground)).tooltip("Close").on_click((_e, cx) => { this.closeSheet(); cx.notify(); }).child("✕");
+    return this.ghost(t, "sheet-close", ["✕"], "Close", (_e, cx) => { this.closeSheet(); cx.notify(); });
   }
 
   diffBody(t) {
@@ -906,30 +986,24 @@ export default class WorkGraph extends View {
       const p = sh.path, repo = this.repoOf(p), gf = this.gitFile(p), d = this.diff;
       const root = repo?.root ?? m.d.cwd;
       const srcs = [["git", "Git"], ...(a ? [["edit", "This edit"]] : []), ["edits", "All agent edits"]];
-      const seg = h_flex().gap(2).children(srcs.map(([k, l]) => {
-        const off = k === "git" && sh.ignored;
-        return this.chip(t, `src:${k}`, l, sh.src === k, (_e, cx) => { if (off || sh.src === k) return; sh.src = k; this.baseMenu = false; this.loadSheet(cx); cx.notify(); })
-          .when(off, (el) => el.opacity(0.4)).when(off, (el) => el.tooltip("Git does not track this file"));
-      }));
+      const seg = this.seg(t, "src", srcs.map(([k, l]) => ({ id: k, label: l, off: k === "git" && sh.ignored ? "Git does not track this file" : null })), sh.src,
+        (v, cx) => { sh.src = v; this.baseMenu = false; this.loadSheet(cx); });
       const rel = this.rel(p), dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
       const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
         .child(h_flex().gap(8).items_center()
           .child(a ? div().flex_none().font_family(MONO).font_weight(600).text_size(11.5).text_color(m.agents[a.a]?.color ?? t.muted).child(a.lid)
-            : div().id("sheet-back").flex_none().px(6).h(22).flex().items_center().rounded(5).border(1).border_color(t.border).cursor_pointer().text_size(11.5).text_color(t.muted)
-              .hover((x) => x.bg(t.hover)).on_click((_e, cx) => { this.sheet = { kind: "changes" }; this.diff = null; this.baseMenu = false; cx.notify(); }).child("‹ Changes"))
+            : this.button(t, "sheet-back", "‹ Changes", { tip: "Back to the changed files", click: (_e, cx) => { this.sheet = { kind: "changes" }; this.diff = null; this.baseMenu = false; cx.notify(); } }))
           .child(h_flex().id("sheet-path").flex_1().min_w(0).gap(6).items_center().tooltip(rel)
             .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(11).text_color(t.muted).child(gf.st)))
-            .when(Boolean(sh.ignored), (el) => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).font_family(MONO).text_size(10).text_color(t.dim).child(sh.ignored === "ignored" ? "ignored" : "no git")))
             .child(div().flex_none().font_family(MONO).font_weight(600).text_size(12.5).text_color(t.foreground).child(rel.split("/").pop()))
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.dim).child(dir)))
           .when(Boolean(d?.view) && (d.add || d.del), (el) => el.child(this.nums(t, d.add, d.del)))
           .child(this.closeBtn(t)))
         .when(Boolean(a), (el) => el.child(this.sheetMeta(t, a)))
         .child(h_flex().gap(6).items_center().flex_wrap().child(seg)
-          .when(sh.src === "git", (el) => el.child(div().text_size(11).text_color(t.dim).child("since")).child(this.baseChip(t, root))));
-      const why = { ignored: `${rel} is in .gitignore`, "no-git": "the file is not in a git repo", outside: "the file is outside the session's git repo" }[sh.ignored];
-      const banner = sh.ignored ? this.note(t, `Not tracked by git: ${why}. Only the agent edits can show.`, false)
-        : sh.src === "git" && d?.git === "untracked" ? this.note(t, "Untracked file: git has no older copy of it, so every line shows as added. It is not committed and not staged.", true) : null;
+          .when(sh.src === "git", (el) => el.child(div().text_size(11).text_color(t.dim).child("since")).child(this.baseChip(t, root)))
+          .when(Boolean(sh.ignored), (el) => el.child(div().text_size(11).text_color("#f5d36b").child("This file is not tracked by git"))));
+      const banner = !sh.ignored && sh.src === "git" && d?.git === "untracked" ? this.note(t, "Untracked file: git has no older copy of it, so every line shows as added. It is not committed and not staged.") : null;
       return box.child(head).when(this.baseMenu && sh.src === "git", (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
         .when(Boolean(banner), (el) => el.child(banner)).child(this.diffBody(t));
     }
@@ -987,8 +1061,8 @@ export default class WorkGraph extends View {
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
       .child(h_flex().gap(8).items_center().child(div().flex_1().text_size(13).font_weight(600).text_color(t.foreground).child("Changes")).child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center().flex_wrap()
-        .child(this.chip(t, "scope:git", `Git changes ${gitList.length}`, git, (_e, cx) => { this.setScope("git"); this.baseMenu = false; cx.notify(); }))
-        .child(this.chip(t, "scope:all", "All files", !git, (_e, cx) => { this.setScope("all"); this.baseMenu = false; cx.notify(); }))
+        .child(this.seg(t, "scope", [{ id: "git", label: `Git changes ${gitList.length}` }, { id: "all", label: "All files" }], git ? "git" : "all",
+          (v) => { this.setScope(v); this.baseMenu = false; }))
         .when(git && Boolean(root), (el) => el.child(div().text_size(11).text_color(t.dim).child("since")).child(this.baseChip(t, root)))
         .when(!git, (el) => el.child(div().text_size(11).text_color(t.dim).child(this.step || this.f ? "files of the filter, plus git" : "git plus every file an agent wrote"))));
     const empty = !repos.length ? "The session folder is not a git repo." : "No changed files.";
@@ -1033,8 +1107,8 @@ export default class WorkGraph extends View {
       const ins = this.sheet ? this.sheetView(t)
         : v_flex().size_full().p(24).gap(10).bg(t.surface ?? t.background).text_size(12).text_color(t.dim)
           .child(div().child("Click an action in the log or on a lane to see its diff or its output here."))
-          .child(div().child("\"± Changes\" lists the changed files."))
-          .child(div().child("Click the plan name in the title bar to read the plan."));
+          .child(div().child("The Changes button (the file icon with a count) lists the changed files."))
+          .child(div().child("\"Plan\" in the title bar opens the plan."));
       if (this.full === "code") {
         // Code keeps the full width; an open file or action shows under the cards.
         const ch = Math.max(260, ((this.size?.height ?? 800) - 34) * 0.55);

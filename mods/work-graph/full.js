@@ -26,16 +26,18 @@ function laneHead(v, t, s, h, git) {
   const own = m.actions.filter((a) => a.s === s.id && a.k !== "A");
   const ch = own.filter((a) => a.k === "E" || a.k === "W");
   const add = ch.reduce((n, a) => n + a.add, 0), del = ch.reduce((n, a) => n + a.del, 0);
+  const key = `lane:${s.id}`, hot = live && v.hot === key;
   return h_flex().id(`lane-${s.id}`).w(LANE_LEFT).h(h).pl(sel ? 7 : 10).pr(10).gap(8).items_center().flex_none().cursor_pointer()
-    .when(sel, (el) => el.bg(s.color + "24").border_l(3).border_color(s.color)).hover((x) => x.bg(t.hover))
+    .when(sel, (el) => el.bg(s.color + "24").border_l(3).border_color(s.color)).hover((x) => x.bg(t.hover)).on_hover(v.hover(key))
     .tooltip(s.id === "0" ? "No step" : `Step ${s.id} · ${s.title}`)
     .when(!live, (el) => el.opacity(0.3).cursor_default())
     .when(live, (el) => el.on_click((_e, cx) => { v.setStep(s.id); cx.notify(); }))
     .child(v.badge(s, Math.min(18, h - 6)))
     .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(s.state === "current" ? s.color : s.id === "0" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
-    .child(h_flex().w(84).flex_none().justify_end().gap(4).font_family(MONO).text_size(10.5).text_color(t.dim)
-      .when(own.length > 0, (el) => el.child(div().child(String(own.length))))
-      .when(add > 0 || del > 0, (el) => el.child(div().text_color(OK).child(`+${add}`)).when(del > 0, (e2) => e2.child(div().text_color(RED).child(`−${del}`)))));
+    .when(hot, (el) => el.child(h_flex().w(84).flex_none().justify_end().child(v.hint(t, sel ? "show all" : "only this step", "filter"))))
+    .when(!hot, (el) => el.child(h_flex().w(84).flex_none().justify_end().gap(4).font_family(MONO).text_size(10.5).text_color(t.dim)
+      .when(own.length > 0, (e2) => e2.child(div().child(String(own.length))))
+      .when(add > 0 || del > 0, (e2) => e2.child(div().text_color(OK).child(`+${add}`)).when(del > 0, (e3) => e3.child(div().text_color(RED).child(`−${del}`))))));
 }
 
 // Lanes: one lane per step, time from left to right. Every action always shows; a filter dims the others.
@@ -118,7 +120,8 @@ function lanes(v, t, now, H) {
     els.push(div().id(`chip-${a.seq}`).absolute().left(x - r).top(y - r).w(2 * r).h(2 * r).rounded(sub || a.a !== "M" ? 3 : 2 * r)
       .bg(sub ? t.background : a.st === "fail" ? t.background : c + (read ? "40" : "66")).border(1.5).border_color(sub ? (a.st === "fail" ? RED : g.color) : a.a === "M" ? c : g?.color ?? c)
       .opacity(dim ? 0.22 : 1)
-      .flex().items_center().justify_center().cursor_pointer().tooltip(`${a.lid} · ${KIND[a.k]?.[0] ?? a.k} · ${a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.t}`)
+      .flex().items_center().justify_center().cursor_pointer().hover((x) => x.border_color(t.foreground))
+      .tooltip(`${a.lid} · ${KIND[a.k]?.[0] ?? a.k} · ${a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.t} · click to open`)
       .on_click((_e, cx) => { v.openSheet(a, cx); cx.notify(); })
       .when(!read && r >= 7, (el) => el.child(div().text_size(sub || txt.length > 2 ? 7.5 : 9).font_family(MONO).font_weight(600).text_color(sub ? g.color : t.foreground).child(txt))));
   }
@@ -184,7 +187,7 @@ function code(v, t, now) {
     const gf = v.gitFile(f.path);
     return v_flex().id(`card-${f.path}`).w(196).p(9).gap(6).rounded(8).bg(t.surface ?? t.background).opacity(on ? 1 : 0.32)
       .border(isNow || on ? 1.5 : 1).border_color(v.sheet?.path === f.path ? t.foreground : isNow ? RUN : on && v.step ? m.step(v.step).color : on && v.f ? m.agents[v.f]?.color ?? t.border : t.border)
-      .when(!changed, (el) => el.border_dashed()).tooltip(f.path).cursor_pointer().hover((x) => x.bg(t.hover))
+      .when(!changed, (el) => el.border_dashed()).tooltip(`${f.path} · click to open its diff`).cursor_pointer().hover((x) => x.bg(t.hover).border_color(t.foreground))
       .on_click((_e, cx) => { v.fileSheet(f.path, cx); cx.notify(); })
       .child(h_flex().gap(6).items_center()
         .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(11).text_color(RUN).child(gf.st)))
@@ -201,12 +204,13 @@ function code(v, t, now) {
   const gitPaths = v.gitSet();
   const steps = v_flex().id("code-steps").w(240).flex_none().h_full().border_r(1).border_color(t.border).py(6)
     .children(m.steps.map((s) => h_flex().id(`cs-${s.id}`).h(30).px(10).gap(8).items_center().cursor_pointer()
-      .when(v.step === s.id, (el) => el.bg(s.color + "24")).hover((x) => x.bg(t.hover))
+      .when(v.step === s.id, (el) => el.bg(s.color + "24")).hover((x) => x.bg(t.hover)).on_hover(v.hover(`cs:${s.id}`))
       .when(!v.stepLive(s.id, gitPaths), (el) => el.opacity(0.3).cursor_default())
       .when(v.stepLive(s.id, gitPaths), (el) => el.on_click((_e, cx) => { v.setStep(s.id); cx.notify(); }))
       .child(v.badge(s, 18))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(s.state === "todo" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
-      .child(div().text_size(11).text_color(t.dim).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
+      .child(v.hot === `cs:${s.id}` && v.stepLive(s.id, gitPaths) ? v.hint(t, v.step === s.id ? "show all" : "only this step", "filter")
+        : div().text_size(11).text_color(t.dim).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
   const empty = git ? (v.gitFiles(true) ? "Git reports no changes." : "The session folder is not a git repo.") : "No files touched yet.";
   const cols = h_flex().id("code-cols").flex_1().min_w(0).h_full().p(14).gap(18).items_start().overflow_x_scrollbar()
     .children([...groups.entries()].map(([d, fs]) => v_flex().gap(10).flex_none()
