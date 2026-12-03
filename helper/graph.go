@@ -73,18 +73,19 @@ type gCheck struct {
 }
 
 type graphOut struct {
-	State   string             `json:"state"`
-	Session string             `json:"session,omitempty"`
-	Cwd     string             `json:"cwd,omitempty"`
-	Plan    *planFile          `json:"plan,omitempty"`
-	Agents  map[string]*gAgent `json:"agents,omitempty"`
-	Order   []string           `json:"order,omitempty"`
-	Actions []*gAction         `json:"actions,omitempty"`
-	Backs   []*gBack           `json:"backs,omitempty"`
-	Checks  []*gCheck          `json:"checks,omitempty"`
-	Count   int                `json:"count,omitempty"`
-	Git     []*gitRepo         `json:"git,omitempty"`
-	Now     int64              `json:"now"`
+	State      string             `json:"state"`
+	Session    string             `json:"session,omitempty"`
+	Transcript string             `json:"transcript,omitempty"`
+	Cwd        string             `json:"cwd,omitempty"`
+	Plan       *planFile          `json:"plan,omitempty"`
+	Agents     map[string]*gAgent `json:"agents,omitempty"`
+	Order      []string           `json:"order,omitempty"`
+	Actions    []*gAction         `json:"actions,omitempty"`
+	Backs      []*gBack           `json:"backs,omitempty"`
+	Checks     []*gCheck          `json:"checks,omitempty"`
+	Count      int                `json:"count,omitempty"`
+	Git        []*gitRepo         `json:"git,omitempty"`
+	Now        int64              `json:"now"`
 }
 
 type resultBlock struct {
@@ -570,6 +571,12 @@ func runGraph(address string, bases map[string]string) any {
 }
 
 func buildGraph(path, id, cwd string, bases map[string]string) graphOut {
+	g := buildGraphOf(path, id, cwd, bases)
+	g.Transcript = path
+	return g
+}
+
+func buildGraphOf(path, id, cwd string, bases map[string]string) graphOut {
 	now := time.Now().UnixMilli()
 	plan := latestPlan(path)
 	if plan == "" {

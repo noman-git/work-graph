@@ -6,7 +6,7 @@
 
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView, Popover, InputState, Input } from "gpui-base";
-import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window as hwin } from "herdr";
+import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window as hwin } from "herdr";
 import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK, FAIL_TEXT, ATTN, LINE_BG, MUTED, DIM, TEXT_ON_COLOR, TYPE, ink, setTone } from "./model.js";
 import { lanesView, codeView } from "./full.js";
 
@@ -72,13 +72,27 @@ function sidePanel() {
 const WIDE = 760;
 const RT = 96;
 
+// The graph of each terminal this view has shown, so a switch back shows it at once.
 class Feed {
   constructor() {
-    this.data = null;
     this.address = null;
     this.asked = null;
-    this.key = "";
-    this.error = null;
+    this.byAddr = new Map();
+  }
+
+  entry(a = this.address) {
+    let e = this.byAddr.get(a);
+    if (!e) this.byAddr.set(a, (e = { data: null, key: "", error: null }));
+    return e;
+  }
+
+  get data() { return this.byAddr.get(this.address)?.data ?? null; }
+  get error() { return this.byAddr.get(this.address)?.error ?? null; }
+  get key() { return this.byAddr.get(this.address)?.key ?? ""; }
+  set key(v) { this.entry().key = v; }
+
+  drop(live) {
+    for (const a of [...this.byAddr.keys()]) if (!live.has(a)) this.byAddr.delete(a);
   }
 
   target() {
@@ -102,6 +116,7 @@ class Feed {
     const address = this.target();
     if (!address) return false;
     this.asked = address;
+    const e = this.entry(address);
     try {
       let args = ["graph", address];
       // Test hook: ~/.cache/work-graph/test.json {"transcript", "cwd"} shows that transcript in place of the focused terminal.
@@ -109,18 +124,26 @@ class Feed {
       for (const [root, ref] of Object.entries(this.bases?.() ?? {})) args.push("--base", `${root}=${ref}`);
       const data = await helper(args, 10000);
       const key = JSON.stringify({ ...data, now: 0 });
-      if (key === this.key && !this.error) return false;
-      this.key = key;
-      this.data = data;
-      this.error = null;
-      return true;
-    } catch (e) {
-      const was = this.error;
-      this.error = String(e?.message ?? e);
-      return was !== this.error;
+      if (key === e.key && !e.error) return false;
+      e.key = key;
+      e.data = data;
+      e.error = null;
+      return address === this.address;
+    } catch (err) {
+      const was = e.error;
+      e.error = String(err?.message ?? err);
+      return was !== e.error && address === this.address;
     }
   }
 }
+
+// The view state each agent keeps while another agent is shown.
+const VIEW = ["m", "route", "built", "f", "step", "sheet", "diff", "diffScroll", "scroll", "stick", "only", "kinds", "subX", "chkX", "hot", "menu", "baseMenu", "pan", "followLanes"];
+const freshView = () => ({
+  m: null, route: null, built: null, f: null, step: null, sheet: null, diff: null,
+  diffScroll: VirtualListScrollHandle.new(), scroll: VirtualListScrollHandle.new(), stick: true,
+  only: "all", kinds: new Set(), subX: new Set(), chkX: new Set(), hot: null, menu: false, baseMenu: false, pan: 0, followLanes: undefined,
+});
 
 const tint = (c, a) => (/^#[0-9a-fA-F]{6}$/.test(c ?? "") ? c + a : c);
 
@@ -148,41 +171,64 @@ export default class WorkGraph extends View {
       for (const k of Object.keys(out)) if (!out[k]) delete out[k];
       return out;
     };
-    this.m = null;
-    this.f = null;
-    this.diff = null;
-    this.diffScroll = VirtualListScrollHandle.new();
+    Object.assign(this, freshView());
+    this.views = new Map();
+    this.shownAt = this.feed.address;
     this.size = null;
-    this.scroll = VirtualListScrollHandle.new();
-    this.stick = true;
     this.branchQuery = InputState.new({ placeholder: "Find a branch…" });
     this.branchQuery.on("change", (_e, cx) => cx.notify());
     this.branchQuery.on("submit", (_e, cx) => { const first = this.branchMatches()[0]; if (first && this.baseRoot) this.pickBase(this.baseRoot, first, cx); });
     try { this.full = localStorage.getItem(`${MOD}.full`) || "lanes"; } catch { this.full = "lanes"; }
-    this.pan = 0;
     try { this.scope = localStorage.getItem(`${MOD}.scope`) || "all"; } catch { this.scope = "all"; }
-    this.step = null;
-    this.menu = false;
-    this.sheet = null;
     this.fold = { reads: true, subs: true, tests: true };
     try { Object.assign(this.fold, JSON.parse(localStorage.getItem(`${MOD}.fold`) || "{}")); } catch {}
-    this.subX = new Set();
-    this.chkX = new Set();
-    this.only = "all";
-    this.kinds = new Set();
-    this.hot = null;
     cx.spawn(async (cx) => {
       if (checking()) return;
+      // A host call that a mod reload leaves with no reply never settles: the loop waits at most `ms` for one.
+      const limit = (p, ms) => Promise.race([p, cx.sleep(ms).then(() => false)]);
+      // Waits for a wake from render (a focus change, or the window shown again) or `ms`, whichever is first.
+      const nap = (ms, ...more) => Promise.race([
+        cx.sleep(ms).then(() => "timer"),
+        new Promise((wake) => { this.wake = () => wake("focus"); }),
+        ...more,
+      ]);
+      let last = 0, why = "start";
       for (;;) {
-        if (hwin()?.visible !== false) {
-          const changed = await this.feed.tick();
-          if (await this.loadPlan() || changed) {
+        try {
+          // A hidden window does no work until it is drawn again.
+          if (hwin()?.visible === false) {
+            this.paused = true;
+            why = await nap(3600000);
+            this.paused = false;
+            continue;
+          }
+          // A focus change: show the new agent's kept view at once.
+          if (this.syncAgent()) cx.notify();
+          // File changes come in bursts while an agent works: at most one helper call each 2 s for them.
+          const gap = Date.now() - last;
+          if (why === "change" && gap < 2000 && await nap(2000 - gap) === "focus" && this.syncAgent()) cx.notify();
+          last = Date.now();
+          const changed = await limit(this.feed.tick(), 15000);
+          if (await limit(this.loadPlan(), 5000) || changed) {
             this.rebuild();
             cx.notify();
           }
+          // Wait for a change in the shown agent's transcripts or plan, a focus change, or 30 s for git.
+          why = await nap(30000, ...this.watch().map((w) => w.then(() => "change")));
+        } catch (e) {
+          this.feed.entry().error = String(e?.message ?? e);
+          cx.notify();
+          why = await nap(5000);
         }
-        const busy = this.m && Object.values(this.m.agents).some((g) => g.live);
-        await Promise.race([cx.sleep(busy ? 2000 : 6000), new Promise((wake) => { this.wake = wake; })]);
+      }
+    });
+    // Herdr does not always draw this view again when the focus moves to another terminal, so a
+    // check in memory (no helper call) wakes the loop within 250 ms of a switch.
+    cx.spawn(async (cx) => {
+      if (checking()) return;
+      for (;;) {
+        await cx.sleep(250);
+        if (hwin()?.visible !== false && this.feed.target() !== this.shownAt) this.wake?.();
       }
     });
     cx.spawn(async (cx) => {
@@ -225,7 +271,50 @@ export default class WorkGraph extends View {
     });
   }
 
+  // Folders whose changes can change the shown graph: every agent's transcript folder and the plan's folder.
+  watchDirs() {
+    const d = this.feed.data, dirs = new Set();
+    const up = (p) => p.replace(/[\\/][^\\/]*$/, "");
+    if (d?.transcript) dirs.add(up(d.transcript));
+    for (const g of Object.values(d?.agents ?? {})) if (g.file) dirs.add(up(g.file));
+    if (d?.plan?.path) dirs.add(up(d.plan.path));
+    return [...dirs].filter((x) => x && ![...dirs].some((y) => y !== x && x.startsWith(y + "/")));
+  }
+
+  // One watch per folder, kept across waits; a watch that fired is started again on the next wait.
+  watch() {
+    this.watches ??= new Map();
+    this.noWatch ??= new Set();
+    const want = new Set(this.watchDirs().filter((dir) => !this.noWatch.has(dir)));
+    for (const [dir, w] of this.watches) if (!want.has(dir)) { w.cancel(); this.watches.delete(dir); }
+    for (const dir of want) {
+      if (this.watches.has(dir)) continue;
+      const w = watchFolder(dir);
+      this.watches.set(dir, w);
+      const done = () => { if (this.watches.get(dir) === w) this.watches.delete(dir); };
+      w.then(done, () => { done(); this.noWatch.add(dir); });
+    }
+    return [...this.watches.values()].map((w) => w.catch(() => new Promise(() => {})));
+  }
+
+  // A focus change: keep the old agent's view and show the new agent's view as it was.
+  syncAgent() {
+    const a = this.feed.target();
+    if (a === this.shownAt) return false;
+    if (this.shownAt) this.views.set(this.shownAt, Object.fromEntries(VIEW.map((k) => [k, this[k]])));
+    Object.assign(this, this.views.get(a) ?? freshView());
+    this.views.delete(a);
+    this.shownAt = a;
+    const live = new Set(terminals().map((x) => x.address));
+    live.add(a);
+    for (const k of [...this.views.keys()]) if (!live.has(k)) this.views.delete(k);
+    this.feed.drop(live);
+    if (this.built !== this.feed.key) this.rebuild();
+    return true;
+  }
+
   rebuild() {
+    this.built = this.feed.key;
     const d = this.feed.data;
     this.m = d?.state === "ok" ? model(d, theme().foreground) : null;
     if (this.m && this.f && !this.m.agents[this.f]) this.f = null;
@@ -1181,7 +1270,7 @@ export default class WorkGraph extends View {
   render() {
     const t = theme();
     setTone(t);
-    if (this.feed.moved()) this.wake?.();
+    if (this.feed.target() !== this.shownAt || this.feed.moved() || (this.paused && hwin()?.visible !== false)) this.wake?.();
     const wide = this.isWide();
     const now = Date.now();
     const root = v_flex().id("root").size_full().min_h(0).bg(t.background).text_color(t.foreground)
