@@ -6,19 +6,8 @@ action of the session, its subagents and the other sessions on the same plan (wo
 the full diff of each edit, and the git changes of the repo since a base branch you pick.
 
 <p align="center">
-  <img src="docs/showcase.gif" alt="The Work Graph panel following a Claude Code session live, with captions: step lines, subagents, a worktree session, a back link and the gate appear as the session works" width="560">
-</p>
-
-The panel above follows a session live (a replay of a demo session), with a caption for each part.
-The tour below shows what you can click: a file diff, the agent edits, a branch compare, a subagent run,
-the step and agent filters, the fold toggles, the plan, and the wide tab with Lanes and Code.
-The [full video](docs/showcase.mp4) (2.5 minutes) has both.
-
-<p align="center">
   <img src="docs/tour.gif" alt="A captioned tour of the Work Graph panel and wide tab: each click is marked, then the result is outlined" width="760">
 </p>
-
-![The wide tab: lanes for each step, the log, and a file diff in the inspector](preview.png)
 
 ## What it shows
 
@@ -45,44 +34,6 @@ The [full video](docs/showcase.mp4) (2.5 minutes) has both.
 
 Everything is read from local files: the Claude Code transcripts in `~/.claude/projects`, the
 plan file and git. The mod and helper make no network calls and never write to your repo.
-
-## Screens
-
-All screens show the same demo: a rate limit change in a small Go repo, with a main session (M), a
-second session in a worktree (W), two subagents (L and R), a failed check, gate stops and a back link.
-
-<table>
-  <tr>
-    <td width="33%"><img src="docs/screens/panel-log.png" alt="Panel log"></td>
-    <td width="33%"><img src="docs/screens/panel-file.png" alt="File diff"></td>
-    <td width="33%"><img src="docs/screens/panel-subagent.png" alt="Subagent run"></td>
-  </tr>
-  <tr>
-    <td><b>Log.</b> Every action, grouped by step, with a track for each session and subagent. Reads, subagent runs and checks fold into one row.</td>
-    <td><b>File diff.</b> A file against the base branch you pick, or one edit, or every agent edit to it.</td>
-    <td><b>Subagent run.</b> What a subagent did, with "Only step 4" to filter the log.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screens/panel-filter.png" alt="Filter"></td>
-    <td><img src="docs/screens/panel-changes.png" alt="Changes"></td>
-    <td><img src="docs/screens/panel-plan.png" alt="Plan"></td>
-  </tr>
-  <tr>
-    <td><b>Filter.</b> One agent or some kinds of action. Steps where that agent did nothing are greyed.</td>
-    <td><b>Changes.</b> The git changes since the base branch, or every file an agent wrote, with who wrote it.</td>
-    <td><b>Plan.</b> The plan file as Markdown, with done steps and the current step tinted.</td>
-  </tr>
-</table>
-
-<img src="docs/screens/wide-lanes.png" alt="Wide tab, lanes">
-
-**Wide tab, Lanes.** One lane per step with time from left to right, the log under it, and the
-inspector on the right. The red curve is a back link: work went back to step 1.
-
-<img src="docs/screens/wide-code.png" alt="Wide tab, Code">
-
-**Wide tab, Code.** A card for each file an agent touched, by folder, with its steps and agents;
-a card opens its diff in a column on the right.
 
 ## Needs
 
