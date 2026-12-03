@@ -27,6 +27,7 @@ type gAction struct {
 	D    []string `json:"d,omitempty"`
 	Sub  string   `json:"sub,omitempty"`
 	Tid  string   `json:"tid,omitempty"`
+	ord  int
 }
 
 type gAgent struct {
@@ -47,6 +48,7 @@ type gAgent struct {
 	File      string `json:"file,omitempty"`
 	parentTid string
 	first     int64
+	ord       int
 }
 
 type gBack struct {
@@ -59,6 +61,7 @@ type gBack struct {
 	Why   string `json:"why"`
 	t     int64
 	tRet  int64
+	ord   int
 }
 
 type gCheck struct {
@@ -66,6 +69,7 @@ type gCheck struct {
 	On   bool   `json:"on"`
 	At   int    `json:"at"`
 	tid  string
+	ord  int
 }
 
 type graphOut struct {
@@ -103,6 +107,11 @@ type walker struct {
 	cwd     string
 	cmds    []planCmd
 	steps   []planStep
+	ver     []planStep
+	verOrd  int
+	bashOrd int
+	stepOrd int
+	n       int
 }
 
 const maxActions = 600
@@ -202,6 +211,7 @@ func (w *walker) toolUse(b block, at int64) {
 		return
 	}
 	a := &gAction{A: w.letter, Step: w.step, K: kindOf(b.Name), St: "run", At: at, Tid: b.ID}
+	a.ord = w.tick()
 	switch a.K {
 	case "R", "E", "W":
 		a.Path = firstOf(b.Input, "file_path", "notebook_path")
@@ -214,6 +224,7 @@ func (w *walker) toolUse(b block, at int64) {
 		a.T = clip(cmd, 120)
 		if full := str(b.Input, "command"); w.plan != "" && namesPlan(full, w.cwd, w.plan) {
 			w.cmds = append(w.cmds, planCmd{tid: b.ID, text: full})
+			w.bashOrd = a.ord
 		}
 	case "?":
 		a.T = short(str(b.Input, "pattern"), 80)
@@ -222,7 +233,7 @@ func (w *walker) toolUse(b block, at int64) {
 		}
 	case "A":
 		a.T = firstOf(b.Input, "description", "subagent_type")
-		w.subs = append(w.subs, &gAgent{Kind: "sub", Type: str(b.Input, "subagent_type"), Desc: str(b.Input, "description"), Start: at, Status: "run", Step: w.step, parentTid: b.ID})
+		w.subs = append(w.subs, &gAgent{Kind: "sub", Type: str(b.Input, "subagent_type"), Desc: str(b.Input, "description"), Start: at, Status: "run", Step: w.step, parentTid: b.ID, ord: a.ord})
 	default:
 		a.T, _ = label(b.Name, b.Input)
 	}
@@ -263,13 +274,14 @@ func (w *walker) toolUse(b block, at int64) {
 				}
 			}
 		}
+		ord := w.tick()
 		for _, p := range pairs {
 			on, off := checkChanges(p[0], p[1])
 			for _, s := range on {
-				w.checks = append(w.checks, &gCheck{Step: s, On: true, tid: b.ID})
+				w.checks = append(w.checks, &gCheck{Step: s, On: true, tid: b.ID, ord: ord})
 			}
 			for _, s := range off {
-				w.checks = append(w.checks, &gCheck{Step: s, On: false, tid: b.ID})
+				w.checks = append(w.checks, &gCheck{Step: s, On: false, tid: b.ID, ord: ord})
 			}
 		}
 	}
@@ -277,12 +289,15 @@ func (w *walker) toolUse(b block, at int64) {
 	w.calls[b.ID] = a
 }
 
-func (w *walker) toolResult(r resultBlock, at int64) {
+func (w *walker) toolResult(r resultBlock, at int64, raw json.RawMessage) {
 	a := w.calls[r.ToolUseID]
 	if a == nil {
 		return
 	}
 	a.St = "ok"
+	if !r.IsError {
+		w.planResult(a, raw)
+	}
 	text := resultText(r.Content)
 	if r.IsError {
 		a.St = "fail"
@@ -337,7 +352,12 @@ func (w *walker) text(t string, at int64) {
 	if !w.marks {
 		return
 	}
-	for _, m := range markers(t, w.steps) {
+	list := w.ver
+	if list == nil || w.bashOrd > w.verOrd {
+		list = w.steps
+	}
+	for _, m := range markers(t, list) {
+		ord := w.tick()
 		switch m.kind {
 		case "step":
 			for _, b := range w.backs {
@@ -347,11 +367,12 @@ func (w *walker) text(t string, at int64) {
 			}
 			w.step = m.step
 		case "back":
-			w.backs = append(w.backs, &gBack{A: w.letter, From: w.step, To: m.step, Why: m.text, t: at})
+			w.backs = append(w.backs, &gBack{A: w.letter, From: w.step, To: m.step, Why: m.text, t: at, ord: ord})
 			w.step = m.step
 		case "off":
 			w.step = "0"
 		}
+		w.stepOrd = ord
 	}
 }
 
@@ -386,7 +407,7 @@ func (w *walker) walk(path string, offset int64) {
 			}
 			for _, b := range rs {
 				if b.Type == "tool_result" {
-					w.toolResult(b, at)
+					w.toolResult(b, at, r.ToolUseResult)
 				}
 			}
 		}
@@ -395,7 +416,7 @@ func (w *walker) walk(path string, offset int64) {
 
 var (
 	nonWord  = regexp.MustCompile(`[^A-Za-z0-9]`)
-	gateStop = regexp.MustCompile(`no step line (was written|follows)`)
+	gateStop = regexp.MustCompile(`no step line (was written|follows)|Work Graph: (plan steps|tasks) must be numbered`)
 	denied   = regexp.MustCompile(`(?i)requires approval|requested permissions|permission to use \w+ has been denied|was blocked|user (rejected|denied|doesn't want)|hook error`)
 )
 
@@ -612,6 +633,7 @@ func buildGraph(path, id, cwd string, bases map[string]string) graphOut {
 		order = append(order, letter)
 		w := &walker{letter: letter, plan: key, step: "0", calls: map[string]*gAction{}, marks: true, cwd: scwd, steps: pf.Steps}
 		w.walk(se.file, se.start)
+		w.settle(pf.Steps)
 		ag.Step = w.step
 		if len(w.actions) > 0 {
 			ag.Start = w.actions[0].At

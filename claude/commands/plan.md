@@ -25,7 +25,8 @@ Put it in `.plans/<short-name>.md` in the main checkout of this repo
 
 Rules:
 - 3 to 9 steps. Each step is one result I can check.
-- Never renumber steps later. Add new steps at the end, or as `2.1`.
+- Number steps 1, 2, 3 with no gaps and no sub-steps. To add a step later, put it
+  where it belongs and renumber the steps after it.
 - Make sure `.plans/` is ignored by git (global ignore file or `.git/info/exclude`).
 
 Then stop and wait for my OK. Do not start step 1.

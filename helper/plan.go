@@ -118,6 +118,45 @@ func checkState(text string) map[string]bool {
 }
 
 func checkChanges(before, after string) ([]string, []string) {
+	a, b := stepsOf(before), stepsOf(after)
+	if len(a) == 0 || len(b) == 0 {
+		return checkByID(before, after)
+	}
+	var on, off []string
+	usedA := make([]bool, len(a))
+	pairOf := make([]int, len(b))
+	for j, s := range b {
+		pairOf[j] = -1
+		for i, o := range a {
+			if !usedA[i] && plainTitle(o.Title) == plainTitle(s.Title) {
+				pairOf[j], usedA[i] = i, true
+				break
+			}
+		}
+	}
+	for j, s := range b {
+		for i, o := range a {
+			if pairOf[j] < 0 && !usedA[i] && o.ID == s.ID {
+				pairOf[j], usedA[i] = i, true
+			}
+		}
+	}
+	for j, s := range b {
+		if pairOf[j] < 0 {
+			continue
+		}
+		was := a[pairOf[j]].Checked
+		if s.Checked && !was {
+			on = append(on, s.ID)
+		}
+		if !s.Checked && was {
+			off = append(off, s.ID)
+		}
+	}
+	return on, off
+}
+
+func checkByID(before, after string) ([]string, []string) {
 	a, b := checkState(before), checkState(after)
 	var on, off []string
 	for id, now := range b {
@@ -144,7 +183,7 @@ func markers(text string, steps []planStep) []marker {
 			if m[2] == "" {
 				continue
 			}
-			out = append(out, marker{kind: "step", step: m[2], text: strings.TrimSpace(m[3])})
+			out = append(out, marker{kind: "step", step: stepByLine(m[2], m[3], steps), text: strings.TrimSpace(m[3])})
 		case "back to step":
 			if m[2] == "" {
 				continue
@@ -159,6 +198,20 @@ func markers(text string, steps []planStep) []marker {
 		}
 	}
 	return out
+}
+
+func stepByLine(id, text string, steps []planStep) string {
+	for _, s := range steps {
+		if s.ID == id && (titleMatch(s.Title, text) || plainTitle(text) == "") {
+			return id
+		}
+	}
+	for _, s := range steps {
+		if titleMatch(s.Title, text) {
+			return s.ID
+		}
+	}
+	return id
 }
 
 func taskStep(nth, text string, steps []planStep) string {

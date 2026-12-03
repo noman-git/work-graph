@@ -5,7 +5,9 @@
   Without openspec, write the plan with `/plan` into `.plans/<name>.md` in the
   main checkout. In a worktree, use the plan's full path in the main checkout.
 - A step is one checkbox line with a number: `- [ ] 3 Per-tenant limits`.
-  Never renumber steps. Add new steps at the end, or as `2.1`.
+  Number steps 1, 2, 3 with no gaps and no sub-steps (OpenSpec: tasks 1.1, 1.2
+  under `## 1.` groups). Put a new step where it belongs and renumber the steps
+  after it. The gate stops a plan edit with numbers out of order.
 - Before you start a step, write one line on its own: `Step 3: Per-tenant limits`.
   A hook (`work-graph gate`) stops edits and commands until this line is there.
 - In `/opsx:apply`, the line `Working on task 3/7: <task>` counts as the step

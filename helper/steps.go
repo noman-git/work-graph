@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"regexp"
 )
 
@@ -41,27 +39,10 @@ func runSteps(ids []string) map[string]*stepInfo {
 				info.Done++
 			}
 		}
-		for line := range bytes.SplitSeq(data, []byte("\n")) {
-			if !bytes.Contains(line, []byte(`"assistant"`)) || !(bytes.Contains(line, []byte("tep ")) || bytes.Contains(line, []byte("ff plan")) || bytes.Contains(line, []byte("orking on task"))) {
-				continue
-			}
-			var r record
-			if json.Unmarshal(line, &r) != nil || r.Type != "assistant" || r.IsSidechain {
-				continue
-			}
-			for _, b := range r.Message.blocks() {
-				if b.Type != "text" {
-					continue
-				}
-				for _, m := range markers(b.Text, pf.Steps) {
-					if m.kind == "off" {
-						info.Step = "0"
-					} else {
-						info.Step = m.step
-					}
-				}
-			}
-		}
+		w := &walker{letter: "M", plan: planKey(plan), step: "0", calls: map[string]*gAction{}, marks: true, cwd: sessionCwd(path), steps: pf.Steps}
+		w.walk(path, planStart(path, plan))
+		w.settle(pf.Steps)
+		info.Step = w.step
 		for _, s := range pf.Steps {
 			if s.ID == info.Step {
 				info.Title = s.Title

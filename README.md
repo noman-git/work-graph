@@ -85,8 +85,17 @@ A plan is a list of numbered checkbox lines:
 
 - [ ] 1 Token bucket package
 - [ ] 2 Middleware that returns 429
-- [ ] 2.1 Retry-After header
+- [ ] 3 Retry-After header
 ```
+
+Steps are numbered 1, 2, 3 with no gaps and no sub-steps. An OpenSpec change numbers its tasks 1.1,
+1.2, 2.1 under `## 1.` and `## 2.` groups. To add a step, put it where it belongs and renumber the
+steps after it. Work Graph follows the renumbering: each Edit, Write or Read of the plan in the
+transcript shows a version of the plan, and Work Graph matches the steps of two versions by title
+(by shared words when a title changed too). Step lines, back links and ticks written before the
+renumbering then show under the steps' new numbers. A renumbering that the transcript does not
+show (`sed`, another session) is found by comparing the last known version with the next one, or
+with the file on disk.
 
 Steps come from lines that Claude writes in its replies. Nothing is guessed:
 
@@ -124,7 +133,9 @@ The gate makes the step lines hard to skip. Add this to `~/.claude/settings.json
 ```
 
 With an open plan, the gate stops a tool call (exit code 2, with the reason for Claude) until
-a step line follows the last ticked box. It lets these through:
+a step line follows the last ticked box. It also stops an edit of a plan file that changes the
+step list and leaves the numbers out of order; the message gives the numbers to use. Edits that
+only tick or untick boxes always pass. It lets these through:
 - subagent calls
 - edits of the plan file
 - read-only Bash commands

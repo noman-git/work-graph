@@ -22,6 +22,9 @@ type hookInput struct {
 var readOnly = regexp.MustCompile(`^\s*(git\s+(status|log|diff|show|branch|rev-parse|worktree\s+list|remote|config\s+--get)|ls|cat|head|tail|wc|rg|grep|find|pwd|echo|which|tree|file|stat|openspec\s+(list|show|status|validate|instructions)|work-graph|go\s+(env|version|list)|node\s+--version|date)\b`)
 
 func gateVerdict(in hookInput) (bool, string) {
+	if ok, msg := numberingVerdict(in); !ok {
+		return false, msg
+	}
 	if in.AgentID != "" || in.TranscriptPath == "" {
 		return true, ""
 	}
@@ -100,7 +103,7 @@ func gateVerdict(in hookInput) (bool, string) {
 			for _, b := range rs {
 				if b.Type == "tool_result" && b.IsError {
 					before := len(w.checks)
-					w.toolResult(b, 0)
+					w.toolResult(b, 0, nil)
 					if len(w.checks) < before && len(w.checks) == 0 {
 						lastCheck = -1
 					}

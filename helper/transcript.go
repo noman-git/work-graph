@@ -26,13 +26,14 @@ type message struct {
 }
 
 type record struct {
-	Type             string   `json:"type"`
-	IsSidechain      bool     `json:"isSidechain"`
-	IsMeta           bool     `json:"isMeta"`
-	IsCompactSummary bool     `json:"isCompactSummary"`
-	Timestamp        string   `json:"timestamp"`
-	Origin           *origin  `json:"origin"`
-	Message          *message `json:"message"`
+	Type             string          `json:"type"`
+	IsSidechain      bool            `json:"isSidechain"`
+	IsMeta           bool            `json:"isMeta"`
+	IsCompactSummary bool            `json:"isCompactSummary"`
+	Timestamp        string          `json:"timestamp"`
+	Origin           *origin         `json:"origin"`
+	Message          *message        `json:"message"`
+	ToolUseResult    json.RawMessage `json:"toolUseResult"`
 }
 
 type origin struct {
