@@ -208,8 +208,12 @@ export default class WorkGraph extends View {
         else if (c === "changes") this.openChanges();
         else if (c === "plan") this.openPlan(cx);
         else if (c === "plan-tasks" || c === "plan-proposal" || c === "plan-design") { if (this.sheet?.kind === "plan") this.sheet.tab = c.slice(5); }
-        else if (c === "firstfile") { const p = this.gitFiles()[0]?.path; if (p) this.fileSheet(p, cx); }
-        else if (c.startsWith("base-")) { const r = this.m?.d.git?.[0]?.root; if (r) this.setBase(r, c.slice(5)); }
+        else if (c === "firstfile") {
+          const git = this.scope === "git", plan = this.planOutput();
+          const p = git ? this.gitFiles()[0]?.path : plan.find((x) => this.gitFile(x)) ?? plan[0];
+          if (p) this.fileSheet(p, cx, git ? "git" : "edits");
+        }
+        else if (c.startsWith("base-")) { const r = this.m?.d.git?.[0]?.root; if (r) this.pickBase(r, c.slice(5), cx); }
         else if (c === "basemenu") { const r = this.m?.d.git?.[0]?.root; if (r) this.setBaseMenu(!this.baseMenu, r, cx); }
         else if (c === "src-edits" || c === "src-git" || c === "src-edit") { if (this.sheet?.kind === "file") { this.sheet.src = c.slice(4); this.loadSheet(cx); } }
         else if (c === "only-files" || c === "only-all") this.only = c.slice(5);
@@ -328,7 +332,7 @@ export default class WorkGraph extends View {
 
   titleBar(t) {
     const m = this.m, live = Object.values(m.agents).some((g) => g.live);
-    const n = this.planFiles().length, wide = this.isWide();
+    const n = this.planOutput().length, wide = this.isWide();
     const file = m.plan.kind === "openspec" ? `${m.plan.name}/tasks.md` : `${m.plan.name}.md`;
     return h_flex().h(34).px(10).gap(8).items_center().border_b(1).border_color(t.border).flex_none()
       .child(this.button(t, "plan-name", "Plan", { icon: "plan", sub: `(${file})`, chev: "›", shrink: true, on: this.sheet?.kind === "plan",
@@ -762,7 +766,7 @@ export default class WorkGraph extends View {
   }
 
   // Every file an agent of this plan wrote: edits and writes by each session on the plan and their subagents.
-  planFiles() {
+  planOutput() {
     return [...new Set((this.m?.actions ?? []).filter((a) => (a.k === "E" || a.k === "W") && a.path).map((a) => a.path))];
   }
 
@@ -778,7 +782,7 @@ export default class WorkGraph extends View {
 
   scopeBar(t) {
     const n = this.gitFiles().length;
-    return this.seg(t, "scope", [{ id: "all", label: `This plan · ${this.planFiles().length}` }, { id: "git", label: this.gitFiles(true) ? `Git · ${n}` : "Git" }],
+    return this.seg(t, "scope", [{ id: "all", label: `This plan · ${this.planOutput().length}` }, { id: "git", label: this.gitFiles(true) ? `Git · ${n}` : "Git" }],
       this.scope === "git" ? "git" : "all", (v) => this.setScope(v));
   }
 
@@ -1147,7 +1151,7 @@ export default class WorkGraph extends View {
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
       .child(h_flex().gap(8).items_center().child(div().flex_1().text_size(TYPE.title).font_weight(600).text_color(t.foreground).child("Changes")).child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center().flex_wrap()
-        .child(this.seg(t, "scope", [{ id: "all", label: `This plan ${this.planFiles().length}` }, { id: "git", label: `Git ${gitList.length}` }], git ? "git" : "all",
+        .child(this.seg(t, "scope", [{ id: "all", label: `This plan ${this.planOutput().length}` }, { id: "git", label: `Git ${gitList.length}` }], git ? "git" : "all",
           (v) => { this.setScope(v); this.baseMenu = false; }))
         .when(git && Boolean(root), (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
         .when(!git, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child(this.step || this.f ? "what the filter's agents wrote" : "what this plan's agents wrote"))));
