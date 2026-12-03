@@ -82,7 +82,7 @@ inspector on the right. The red curve is a back link: work went back to step 1.
 <img src="docs/screens/wide-code.png" alt="Wide tab, Code">
 
 **Wide tab, Code.** A card for each file an agent touched, by folder, with its steps and agents;
-a card opens its diff underneath.
+a card opens its diff in a column on the right.
 
 ## Needs
 

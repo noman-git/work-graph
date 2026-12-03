@@ -96,7 +96,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
     - #5, #10 marks along the top
     - a dashed amber "now" line
   - Under the lanes, the **log** (470 px) with the "All | Files" switch, the filter row and the Fold toggles, and the **inspector** on the right in place of the sheet.
-- **Code view:** step names on the left, and file cards in columns by folder, at full width. A card has the file name, its git letter, the step badges, the last IDs, and +/− with "uncommitted" or "committed". The inspector opens under the cards, at 55% of the height.
+- **Code view:** step names on the left, and file cards in columns by folder that wrap and scroll up and down. A card has the file name, its git letter, the step badges, the last IDs, and +/− with "uncommitted" or "committed". The inspector opens as a right column, 45% of the width (at least 420 px), next to the cards, so no card is hidden.
 
 ## How it behaves
 
