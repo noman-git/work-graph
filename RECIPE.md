@@ -1,0 +1,148 @@
+# Work Graph
+
+A panel that shows what the Claude Code session in the focused terminal does against its plan:
+- the plan's steps, and every action of the session, its subagents and other sessions on the same plan, grouped by step
+- the full diff of each edit
+- the git changes of each repo since a base branch you pick
+
+It opens as a side panel and expands to a wide tab with lanes. A Claude Code hook (the gate) makes Claude write a step line before it works. The mod reads transcripts, plan files and git, and it never writes to them.
+
+![Work Graph](preview.png)
+
+## What you see
+
+All colors come from `theme()`, except these:
+- the step palette: `#7b8190` for "No step", then `#45c4e6 #5b8def #8b7cf6 #bd78f0 #e06fd2 #7fa6cc #a9a3f7 #3f9fc4` in turn
+- session colors `#8fc8ff #c9b8ff #9ad8f5 #e0b8f5 #b0c4ff` and subagent colors `#f2a6e6 #b9adff #7fdcf0 …`
+- status colors: green `#3fae6a` (+, PASS), red `#e5484d` (−, FAIL, back), amber `#e5b440` (running)
+
+Steps and agents never use green, red or amber. Text is the UI font. IDs, commands and paths use Geist Mono; diffs use JetBrains Mono NL from the mod's `fonts/`.
+
+**Panel** (narrower than 760 px), top to bottom:
+- **Title bar, 34 px:**
+  - "Work Graph" and the plan name in mono. A click on the plan name opens the Plan sheet.
+  - "± Changes n"
+  - a green dot while a session is live
+  - ⤢
+- **Step bar:** one segment per plan step, 18 px high, with the step number:
+  - filled in the step color when done
+  - a pulsing outline when current
+  - 33% color when paused
+  - grey when not started
+
+  When a number does not fit (about 20 steps or more), the segments become 10 px bars, with a line "Step 4 of 20 · title" and "12 done" under them. Past about 60 steps they wrap.
+- **Filter row:**
+  - tokens with ×: step, agent, kinds
+  - "＋ Filter"
+  - "Fold" with three chips: Reads, Subagents, Tests (on by default)
+
+  "＋ Filter" opens inline. It has two columns:
+  - **Agent:** All, main, other sessions, subagents
+  - **Action:** checkboxes with counts for Git file edits, Non-git file edits, Reads, Commands, Tests, Subagents
+- **Route log:** a virtual list.
+  - On the left, a track drawn with `PathBuilder`:
+    - one column per step for the main session (circles in the step color)
+    - a solid line with squares for each other session
+    - one slot per subagent with small squares
+    - curves where work moves between steps, a red curve for "Back to step n"
+  - **Step headers:** 28 px, with a badge, the title in the step color, an 11% step tint and the session letter on the right.
+  - **Rows:** 24 px, with a 6% step tint and these parts:
+    - the ID in the agent's color (#12, W3, L2)
+    - a verb (read, edit, write, ran, agent)
+    - the name, cut with "…"
+    - a 96 px right column: +a −d, PASS, FAIL, running or gate
+  - **Fold rows:**
+    - "read n files"
+    - "ran n checks ▸" with "k ok FAIL"
+    - the subagent call "agent L Write limiter tests ▸ 5 · 24s"
+    - "↩ L and R returned" where subagents end
+- **Sheet:** 64% of the height, under the log, with a grab bar. One of:
+  - **Action:** the ID, the command or the name, PASS or FAIL, then "M ran · step 6 · done" and "Only step 6". For a command, its output. For a subagent call, its actions as rows.
+  - **File:**
+    - "‹ Changes" or the edit's ID
+    - the git letter and the file name, with the folder in grey
+    - +a −d
+    - three views: "Git", "This edit" (from an edit), "All agent edits"
+    - with Git, "since ⎇ main ▾". The menu has Local or Origin and the branch list, with "default" and ✓.
+
+    The diff has line numbers, red and green lines and hunk heads, and scrolls sideways. Notes appear for these cases:
+    - an untracked file (amber)
+    - a file git cannot show (grey, with an "ignored" or "no git" tag; Git is off)
+    - "No change in this file since develop"
+
+    In "All agent edits", each edit has a title row with the step badge, the ID, the verb and the step title in the step color, on an 11% tint.
+  - **Plan:** the plan name (for an OpenSpec change) or the plan title, "n of m done · now step k", and the file path in mono. For an OpenSpec change, tabs Tasks, Proposal and Design (only the files that exist). The body is the file as Markdown (`TextView.markdown`, 12.5 px, selectable). Step lines get `highlight_range`: the main session's current step at 25% of its step color, done steps at 9%. The files are read again on each feed tick, so ticks show at once.
+  - **Changes:** "Git changes n" or "All files", with "since ⎇ main ▾". Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
+
+**Wide tab** ("Work Graph", 760 px or wider):
+- **Title bar:** adds a Lanes or Code switch and "⤡ Back to panel".
+- **Lanes view:**
+  - **Lanes**, up to 40% of the height. There are 290 px lane names on the left, each with a badge, the title, and the count and +/−. To the right, one lane per step:
+    - chips left to right in time order, with the main session's chips in the step color
+    - squares for other sessions, small squares above and below the lane for subagents, dots for reads
+    - grey lines between the main session's chips, a red curve for a back-link
+    - #5, #10 marks along the top
+    - a dashed amber "now" line
+  - Under the lanes, the **log** (470 px) with "All | Files", the filter row and the Fold chips, and the **inspector** on the right in place of the sheet.
+- **Code view:** step names on the left, and file cards in columns by folder, at full width. A card has the file name, its git letter, the step badges, the last IDs, and +/− with "uncommitted" or "committed". The inspector opens under the cards, at 55% of the height.
+
+## How it behaves
+
+- **Follows the focused terminal.** It runs `work-graph graph <terminal>` every 2 s while a session on the plan is live, else every 6 s, and only while the window is visible. Other sessions that touched the same plan (in the same checkout or its worktrees) join as W, V, U, T, S. Subagents get a letter from their task description.
+- **Agent status.** It does not use Herdr's agent status. A running action has an amber "running" pill and a pulsing ring. A failed command is red FAIL, a call the gate stopped is "gate", a refused call is "refused". The last action of a live session has a pulsing ring. The title bar dot pulses while any session is live.
+- **Clicks:**
+  - A step segment or a lane name filters by that step. A step header in the log does the same.
+  - A row or a lane chip opens its sheet. An edit opens on its file's git diff.
+  - A fold row opens in place.
+- **Filters:**
+  - With an agent or kind filter, steps with no matching action are grey and cannot be clicked, in the step bar, the lane names and the Code step list.
+  - Lanes always show every action. A filter dims the other chips to 22%.
+- **Base branch:** kept for each repo root in `shared("work-graph.bases")`, so the panel and the wide tab agree. The Changes count, the list and the diffs follow it.
+- **Expand and collapse:**
+  - ⤢ opens a tab named "Work Graph" (or selects one already open).
+  - If the panel is a block in the layout, ⤢ also hides the ancestor of that block that sits in a row, because it takes width from the tabs.
+  - "⤡ Back to panel", or closing the tab with its × (the `close()` hook), shows the panel again.
+  - Collapse closes only a "Work Graph" tab whose panes are all this mod, never the focused tab as such.
+- **Live updates:** while you read, the log keeps its scroll position; it follows the end only when you are at the end.
+
+## Built from
+
+- **One mod, `mods/work-graph/`, no layout.**
+  - `mod.json`: `{"place": "none", "title": "Work Graph", "palette": [tab.new with props {expanded: true}]}`
+  - As a panel: a layout block `{"content": {"mod": "work-graph"}}`.
+- **`main.js`:**
+  - The view: `gpui-kit` `View`, `div`, `PathBuilder`; `gpui-base` `h_flex`, `v_flex`, `v_virtual_list`, `VirtualListScrollHandle`, `Scrollbar`.
+  - Two `cx.spawn` loops: the feed, and `nextCommand()`.
+  - The size comes from `on_size_change`, divided by `settings().zoom`.
+- **`model.js`:** no Herdr imports, so node can test it. It holds the colors, the log rows with folds and filters (`routeRows`), the kinds (`kindOf`, `isTest`) and the diff rows.
+- **`full.js`:** the lanes and the Code view.
+- **`fonts/`:** JetBrainsMonoNL-Regular.ttf and its OFL license.
+- **Herdr functions:**
+  - `focused`, `spaces`, `panes`, `layout`, `props`, `settings`, `theme`, `home`, `shared`, `setShared`, `nextCommand`, `exec`, `readTextFile`, `run`, `checking`, `window`
+  - commands `tab.new`, `tab.select`, `tab.close`, `layout.hide`, `layout.show`, `layout.select`
+- **Program:** the `work-graph` helper (Go, `helper/`), from PATH or `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` or `/usr/local/bin`.
+  - It reads `hc get <terminal> --json` for the foreground process, `~/.claude/sessions/<pid>.json` for the session, `~/.claude/projects/*/<id>.jsonl` for the transcript (and its `subagents/`), and the plan file.
+  - It runs `git` for the changes (`diff --name-status`, `--numstat`, `status --porcelain -z`, `merge-base`, `for-each-ref`, `check-ignore`).
+  - Action diffs come from `toolUseResult.structuredPatch` in the transcript.
+- **Shared keys:** `work-graph.bases` (base branch for each repo root), `work-graph.hidPanel` (the panel ⤢ hid).
+- **localStorage**, which is separate for each set of props: the Fold chips, Lanes or Code, and Git or All.
+
+## Watch out
+
+- **Theme colors such as `hover` already have an alpha part.** Never append alpha to them: GPUI rejects the color, and a row in a virtual list then draws nothing, with no error. Use `tint()`, which only adds alpha to a six-digit color.
+- **No floating menus.** This GPUI has no occlusion, so a click on a floating menu also reaches the row under it. The Filter and branch menus open inline.
+- **`on_size_change` reports window px.** Divide by `settings().zoom`, or the lanes and the step bar are too wide at any zoom other than 1.
+- **Each row type needs a fixed height in the row table** (`ROW` in model.js, `DROW` for diffs). A virtual list with a missing height draws nothing.
+- **Install by copying the mod folder.** Herdr does not reload a mod whose folder is a symlink, so copies started earlier keep old code.
+- **Steps come only from step lines and plan boxes. Nothing is guessed.** A session with no step line has all its actions in "No step".
+- **The helper needs Go to build.** There is no binary release.
+
+## Done when
+
+- With Claude Code running in the focused terminal on a `.plans/*.md` plan, the panel shows the plan name, the step bar and the log. A new action shows within 2 s.
+- A click on an Edit row opens its file on "Git". "This edit" shows the hunks of that one call, and "All agent edits" shows one titled block for each edit.
+- In the branch menu, picking another branch changes the Changes count and the diff.
+- An untracked file shows the amber note. A file in `.gitignore` or outside any repo shows Git off, the tag and the grey note, in the panel and in the wide tab alike.
+- A filter on one agent greys out the steps where that agent did nothing.
+- ⤢ hides the side panel and opens the wide tab with lanes. "⤡ Back to panel" closes only that tab and shows the panel again.
+- With the gate hook on, an Edit with no step line after the last ticked box is stopped with "Work Graph: step n was checked and no step line follows".

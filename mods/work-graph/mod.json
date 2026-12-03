@@ -1,0 +1,22 @@
+{
+  "place": "none",
+  "title": "Work Graph",
+  "overlay": {
+    "width": 420,
+    "height": 780
+  },
+  "palette": [
+    {
+      "title": "Work Graph",
+      "command": "tab.new",
+      "args": {
+        "name": "Work Graph",
+        "mod": "work-graph",
+        "props": {
+          "expanded": true
+        }
+      },
+      "words": "plan steps diff git claude"
+    }
+  ]
+}
