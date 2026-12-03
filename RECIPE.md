@@ -120,7 +120,7 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
 - **Herdr functions:**
   - `focused`, `spaces`, `panes`, `layout`, `props`, `settings`, `theme`, `home`, `shared`, `setShared`, `nextCommand`, `exec`, `readTextFile`, `run`, `checking`, `window`
   - commands `tab.new`, `tab.select`, `tab.close`, `layout.hide`, `layout.show`, `layout.select`
-- **Program:** the `work-graph` helper (Go, `helper/`), from PATH or `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` or `/usr/local/bin`.
+- **Program:** the `work-graph` helper (Go, `helper/`), from PATH or `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` or `/usr/local/bin` (`work-graph.exe` on Windows). `scripts/install.sh` (macOS, Linux) and `scripts/install.ps1` (Windows) download it from the GitHub release for the system, check its SHA-256, and copy the mod; `--from-source` builds it with Go 1.24 or later. `work-graph version` prints its version.
   - It reads `hc get <terminal> --json` for the foreground process, `~/.claude/sessions/<pid>.json` for the session, `~/.claude/projects/*/<id>.jsonl` for the transcript (and its `subagents/`), and the plan file.
   - It runs `git` for the changes (`diff --name-status`, `--numstat`, `status --porcelain -z`, `merge-base`, `for-each-ref`, `check-ignore`).
   - Action diffs come from `toolUseResult.structuredPatch` in the transcript.
@@ -135,7 +135,7 @@ Steps and agents never use green, red or amber. Text is the UI font. IDs, comman
 - **Each row type needs a fixed height in the row table** (`ROW` in model.js, `DROW` for diffs). A virtual list with a missing height draws nothing.
 - **Install by copying the mod folder.** Herdr does not reload a mod whose folder is a symlink, so copies started earlier keep old code.
 - **Steps come only from step lines and plan boxes. Nothing is guessed.** A session with no step line has all its actions in "No step".
-- **The helper needs Go to build.** There is no binary release.
+- **Releases come from a tag.** A `v*` tag runs `.github/workflows/release.yml`, which builds the helper for macOS, Linux and Windows (amd64 and arm64) with `scripts/build-release.sh` and creates the GitHub release. The install scripts read that release, so a change reaches users only after a new tag.
 
 ## Done when
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 )
@@ -28,6 +29,9 @@ func home() string {
 func hcPath() string {
 	if p, err := exec.LookPath("hc"); err == nil {
 		return p
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(home(), ".local", "bin", "hc.exe")
 	}
 	return filepath.Join(home(), ".local", "bin", "hc")
 }

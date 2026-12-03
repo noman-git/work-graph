@@ -7,11 +7,15 @@ import (
 	"strings"
 )
 
+var version = "dev"
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
 	}
 	switch os.Args[1] {
+	case "version", "--version":
+		fmt.Println(version)
 	case "graph":
 		if len(os.Args) < 3 {
 			usage()
@@ -47,7 +51,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: work-graph graph <terminal> [--base <root>=<ref>]... | graph-file <transcript> <cwd> [--base <root>=<ref>]... | diff <transcript> <tool use id> | filediff <cwd> <path> [--base <ref>] | branches <cwd> | gate | steps <session id>...")
+	fmt.Fprintln(os.Stderr, "usage: work-graph graph <terminal> [--base <root>=<ref>]... | graph-file <transcript> <cwd> [--base <root>=<ref>]... | diff <transcript> <tool use id> | filediff <cwd> <path> [--base <ref>] | branches <cwd> | gate | steps <session id>... | version")
 	os.Exit(2)
 }
 

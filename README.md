@@ -37,24 +37,53 @@ plan file and git. The mod and helper make no network calls and never write to y
 
 - Herdr (the app, with `hc`, which ships with it)
 - Claude Code
-- Go 1.27 or later, to build the helper
 - git
+
+Go is needed only to build the helper from source.
 
 ## Install
 
+macOS and Linux:
+
 ```sh
-git clone <this repo> work-graph
-cd work-graph
-scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.sh | sh
 ```
 
-`install.sh` does two things:
-- It builds the helper to `~/.local/bin/work-graph`. Set `WORK_GRAPH_BIN` to use another folder.
-- It copies the mod to `~/.config/herdr-app/mods/work-graph`. Set `HERDR_MODS` to use another folder.
+Windows (PowerShell, not tested yet):
 
-The helper can be anywhere on your PATH, or in `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` or
-`/usr/local/bin`. Run the script again after an update. The mod is copied, not linked, because
-Herdr does not reload a mod whose folder is a symlink.
+```powershell
+irm https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.ps1 | iex
+```
+
+Or ask the agent running in Herdr:
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/noman-git/work-graph
+```
+
+The script downloads the latest release for your system and checks it against the release's
+`checksums.txt`. Then it:
+- installs the helper to `~/.local/bin/work-graph` (`work-graph.exe` on Windows); set
+  `WORK_GRAPH_BIN` to use another folder
+- copies the mod to `~/.config/herdr-app/mods/work-graph`, or to `$HERDR_APP_HOME/mods/work-graph`
+- runs `herdr-app check` on the mod
+- adds the `/plan` command to `~/.claude/commands/` if you have none, and puts the plan rules in
+  `~/.local/share/work-graph/claude/`
+- prints the next steps (layout block, plan rules, gate hook). It does not edit your Claude
+  settings, `CLAUDE.md` or layouts.
+
+Run the same command again to update. `WORK_GRAPH_VERSION=0.1.0` installs one version.
+
+To build from source (Go 1.24 or later):
+
+```sh
+git clone https://github.com/noman-git/work-graph
+work-graph/scripts/install.sh --from-source
+```
+
+The mod finds the helper on your PATH, or in `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` or
+`/usr/local/bin`. The mod is copied, not linked, because Herdr does not reload a mod whose folder is
+a symlink.
 
 Then show the mod in one of these ways:
 - **As a tab:** command palette, "Work Graph".
@@ -189,6 +218,24 @@ the file when you are done.
 ```sh
 cd helper && go vet ./... && go test ./...
 ```
+
+## Releases
+
+Push a version tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` then runs `go vet` and `go test`, builds the release files with
+`scripts/build-release.sh`, and creates the GitHub release with them:
+- `work-graph_<version>_<os>_<arch>.tar.gz` (`.zip` for Windows) for macOS, Linux and Windows on
+  amd64 and arm64
+- `work-graph-mod_<version>.tar.gz`: the mod and the `claude/` files
+- `checksums.txt`: SHA-256 of each file
+
+`scripts/build-release.sh 0.1.0` builds the same files into `dist/` on your own machine.
 
 ## License
 

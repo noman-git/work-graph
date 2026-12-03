@@ -15,10 +15,11 @@ const TAB = "Work Graph";
 const MONO = "Geist Mono";
 const BIN = "work-graph";
 
-// The helper: on PATH first, then the usual install folders.
+// The helper: on PATH first, then the usual install folders; the .exe names are for Windows.
 let helperPath = null;
 async function helper(args, timeout) {
-  const tries = helperPath ? [helperPath] : [BIN, `${home()}/.local/bin/${BIN}`, `${home()}/go/bin/${BIN}`, `/opt/homebrew/bin/${BIN}`, `/usr/local/bin/${BIN}`];
+  const tries = helperPath ? [helperPath] : [BIN, `${home()}/.local/bin/${BIN}`, `${home()}/go/bin/${BIN}`, `/opt/homebrew/bin/${BIN}`, `/usr/local/bin/${BIN}`,
+    `${BIN}.exe`, `${home()}/.local/bin/${BIN}.exe`, `${home()}/go/bin/${BIN}.exe`];
   let last = null;
   for (const p of tries) {
     try {
@@ -32,7 +33,7 @@ async function helper(args, timeout) {
       last = e;
     }
   }
-  throw new Error(`The ${BIN} helper is not installed (${last?.message ?? "not found"}). Build it from the helper folder of this mod's repo.`);
+  throw new Error(`The ${BIN} helper is not installed (${last?.message ?? "not found"}). Run the installer from the work-graph repo: scripts/install.sh, or scripts/install.ps1 on Windows.`);
 }
 
 function pathTo(node, want, above = []) {

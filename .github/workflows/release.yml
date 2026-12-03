@@ -1,0 +1,47 @@
+name: release
+
+# On a version tag (v0.1.0), test the helper, build it for each platform with
+# scripts/build-release.sh, and create the GitHub release with the files in dist/.
+# To release: git tag v0.1.0 && git push origin v0.1.0
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+      - name: Test the helper
+        working-directory: helper
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build the release files
+        run: sh scripts/build-release.sh "$GITHUB_REF_NAME"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          if [ -n "$previous" ]; then range="$previous..$GITHUB_REF_NAME"; else range="$GITHUB_REF_NAME"; fi
+          {
+            echo "Install or update:"
+            echo
+            echo '- macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/scripts/install.sh | sh`'
+            echo '- Windows (PowerShell): `irm https://raw.githubusercontent.com/${{ github.repository }}/main/scripts/install.ps1 | iex`'
+            echo
+            echo "Changes:"
+            echo
+            git log --no-merges --format='- %s' "$range"
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
