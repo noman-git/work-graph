@@ -12,7 +12,8 @@
 #   HERDR_APP_HOME           Herdr's folder (default: ~\.config\herdr-app)
 
 # Everything runs in its own scope, so "irm | iex" leaves the user's session as it was, and errors
-# throw instead of calling exit, which would close that PowerShell window.
+# throw instead of calling exit, which would close that PowerShell window. @args passes the
+# script's own arguments (--from-source) into that scope.
 & {
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -156,4 +157,4 @@ try {
 } finally {
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp
 }
-}
+} @args
