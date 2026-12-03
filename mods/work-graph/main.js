@@ -182,6 +182,7 @@ export default class WorkGraph extends View {
         if (c === "expand" && !this.isWide()) this.toggleSize();
         else if (c === "collapse" && this.expanded) this.toggleSize();
         else if (c === "all") this.f = null;
+        else if (c === "follow") this.stick = true;
         else if (c === "close" || c === "back") this.closeSheet();
         else if (c === "git" || c === "allfiles") this.setScope(c === "git" ? "git" : "all");
         else if (c === "lastfile" || c === "lastdiff" || c === "lastcmd" || c === "lastsub") {
@@ -1108,10 +1109,11 @@ export default class WorkGraph extends View {
           .child(div().child("The Changes button (the file icon with a count) lists the changed files."))
           .child(div().child("\"Plan\" in the title bar opens the plan."));
       if (this.full === "code") {
-        // Code keeps the full width; an open file or action shows under the cards.
-        const ch = Math.max(260, ((this.size?.height ?? 800) - 34) * 0.55);
-        return root.child(div().flex_1().min_h(0).w_full().child(codeView(this, t, now)))
-          .when(Boolean(this.sheet), (el) => el.child(div().h(ch).flex_none().w_full().border_t(1).border_color(t.border).child(ins)));
+        // An open file or action shows as a right column, so no card is hidden under it.
+        const cw = Math.max(420, (this.size?.width ?? 1200) * 0.45);
+        return root.child(h_flex().flex_1().min_h(0).w_full()
+          .child(div().flex_1().min_w(0).h_full().child(codeView(this, t, now)))
+          .when(Boolean(this.sheet), (el) => el.child(div().w(cw).flex_none().h_full().border_l(1).border_color(t.border).child(ins))));
       }
       const H = Math.max(140, Math.min(300, ((this.size?.height ?? 800) - 34) * 0.4));
       return root.child(lanesView(this, t, now, H))

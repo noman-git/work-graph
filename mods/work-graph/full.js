@@ -214,7 +214,7 @@ function code(v, t, now) {
       .child(v.hot === `cs:${s.id}` && v.stepLive(s.id, gitPaths) ? v.hint(t, v.step === s.id ? "show all" : "only this step", "filter")
         : div().text_size(TYPE.label).text_color(t.muted).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
   const empty = git ? (v.gitFiles(true) ? "Git reports no changes." : "The session folder is not a git repo.") : "No files touched yet.";
-  const cols = h_flex().id("code-cols").flex_1().min_w(0).h_full().p(14).gap(18).items_start().overflow_x_scrollbar()
+  const cols = h_flex().id("code-cols").flex_1().min_h(0).w_full().p(14).gap(18).flex_wrap().items_start().overflow_y_scrollbar()
     .children([...groups.entries()].map(([d, fs]) => v_flex().gap(10).flex_none()
       .child(div().text_size(TYPE.label).font_family(MONO).text_color(t.muted).child(d))
       .children(fs.map(card))));

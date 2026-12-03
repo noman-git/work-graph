@@ -115,7 +115,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
   - If the panel is a block in the layout, ⤢ also hides the ancestor of that block that sits in a row, because it takes width from the tabs.
   - "⤡ Back to panel", or closing the tab with its × (the `close()` hook), shows the panel again.
   - Collapse closes only a "Work Graph" tab whose panes are all this mod, never the focused tab as such.
-- **Live updates:** while you read, the log keeps its scroll position; it follows the end only when you are at the end.
+- **Live updates:** while you read, the log keeps its scroll position; it follows the end only when you are at the end. The command `work-graph.follow` jumps to the end and turns following on again.
 
 ## Built from
 

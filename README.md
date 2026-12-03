@@ -6,11 +6,17 @@ action of the session, its subagents and the other sessions on the same plan (wo
 the full diff of each edit, and the git changes of the repo since a base branch you pick.
 
 <p align="center">
-  <img src="docs/showcase.gif" alt="The Work Graph panel following a Claude Code session live: step lines, subagents, a worktree session and a back link appear as the session works" width="380">
+  <img src="docs/showcase.gif" alt="The Work Graph panel following a Claude Code session live, with captions: step lines, subagents, a worktree session, a back link and the gate appear as the session works" width="560">
 </p>
 
-The panel above follows a session live (a replay of a demo session). The [one minute tour](docs/showcase.mp4)
-also opens a diff, a subagent run, the plan and the wide tab.
+The panel above follows a session live (a replay of a demo session), with a caption for each part.
+The tour below shows what you can click: a file diff, the agent edits, a branch compare, a subagent run,
+the step and agent filters, the fold toggles, the plan, and the wide tab with Lanes and Code.
+The [full video](docs/showcase.mp4) (2.5 minutes) has both.
+
+<p align="center">
+  <img src="docs/tour.gif" alt="A captioned tour of the Work Graph panel and wide tab: each click is marked, then the result is outlined" width="760">
+</p>
 
 ![The wide tab: lanes for each step, the log, and a file diff in the inspector](preview.png)
 
