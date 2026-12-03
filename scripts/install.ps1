@@ -2,18 +2,22 @@
 #
 #   irm https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.ps1 | iex
 #   scripts\install.ps1 --from-source     in a clone: build the helper with Go, copy the mod
+#   -Setup / -NoSetup                     set up Claude Code (work-graph setup) without asking, or skip it
 #
-# It never edits your Claude settings, CLAUDE.md or Herdr layouts; it prints those steps.
+# It asks before it sets up Claude Code: the plan rules in ~\.claude\CLAUDE.md, the gate hook in
+# ~\.claude\settings.json and the /plan command. `work-graph setup --undo` removes them.
+# It never edits Herdr layouts.
 # Environment:
 #   WORK_GRAPH_VERSION       release to install, such as 0.1.0 (default: the latest)
 #   WORK_GRAPH_REPO          GitHub repo (default: noman-git/work-graph)
 #   WORK_GRAPH_RELEASES_URL  where releases are (default: https://github.com/<repo>/releases)
 #   WORK_GRAPH_BIN           folder for the helper (default: ~\.local\bin)
 #   HERDR_APP_HOME           Herdr's folder (default: ~\.config\herdr-app)
+#   WORK_GRAPH_SETUP         yes or no: answer the Claude Code question without asking (for "irm | iex")
 
 # Everything runs in its own scope, so "irm | iex" leaves the user's session as it was, and errors
 # throw instead of calling exit, which would close that PowerShell window. @args passes the
-# script's own arguments (--from-source) into that scope.
+# script's own arguments (--from-source, -Setup, -NoSetup) into that scope.
 & {
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -30,6 +34,9 @@ $appHome = Or $env:HERDR_APP_HOME (Join-Path $HOME '.config\herdr-app')
 $modDir = Join-Path $appHome 'mods\work-graph'
 $share = Join-Path $HOME '.local\share\work-graph'
 $fromSource = $args -contains '--from-source'
+$setup = Or $env:WORK_GRAPH_SETUP 'ask'
+if ($args -contains '-Setup' -or $args -contains '--setup') { $setup = 'yes' }
+if ($args -contains '-NoSetup' -or $args -contains '--no-setup') { $setup = 'no' }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("work-graph-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -133,25 +140,26 @@ try {
   if (Get-Command herdr-app -ErrorAction SilentlyContinue) { & herdr-app check $modDir }
   else { Say 'herdr-app is not on PATH: run "herdr-app check" on the mod folder, or get Herdr from https://herdr.dev' }
 
-  $ours = Join-Path $share 'claude\commands\plan.md'
-  $theirs = Join-Path $HOME '.claude\commands\plan.md'
-  if (-not (Test-Path $theirs)) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $theirs) | Out-Null
-    Copy-Item $ours $theirs
-    Say 'added the /plan command: ~\.claude\commands\plan.md'
-  } elseif ((Get-FileHash $ours).Hash -ne (Get-FileHash $theirs).Hash) {
-    Say "~\.claude\commands\plan.md is yours and was left as it is; ours is $ours"
+  if ($setup -ne 'yes' -and $setup -ne 'no') {
+    $setup = 'no'
+    if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+      Write-Host ""
+      Write-Host "Set up Claude Code for Work Graph now? It adds the plan rules to ~\.claude\CLAUDE.md,"
+      $answer = Read-Host "the gate hook to ~\.claude\settings.json and the /plan command. [Y/n]"
+      if (-not $answer -or $answer -match '^[Yy]') { $setup = 'yes' }
+    }
+  }
+  if ($setup -eq 'yes') {
+    Write-Host ""
+    & $exe setup --from (Join-Path $share 'claude') --bin $exe
+    if ($LASTEXITCODE -ne 0) { Say "setup failed; run it again with: $exe setup" }
+  } else {
+    Say "Claude Code is not set up; to do it later: $exe setup"
   }
 
-  $hook = ($exe -replace '\\', '/') + ' gate'
   Write-Host ""
-  Write-Host "Next steps:"
-  Write-Host "  1. Show it: the command palette, ""Work Graph"", or a block in a layout:"
-  Write-Host '     { "id": "work-graph", "type": "block", "size": { "px": 420 }, "content": { "mod": "work-graph" } }'
-  Write-Host "  2. Add the plan rules to ~\.claude\CLAUDE.md: $(Join-Path $share 'claude\plan-workflow.md')"
-  Write-Host '  3. Optional, the gate hook in ~\.claude\settings.json ("hooks" > "PreToolUse"):'
-  Write-Host '     { "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash|Agent",'
-  Write-Host "       ""hooks"": [{ ""type"": ""command"", ""command"": ""$hook"", ""timeout"": 5 }] }"
+  Write-Host "Next step: show the panel: the command palette, ""Work Graph"", or a block in a layout:"
+  Write-Host '  { "id": "work-graph", "type": "block", "size": { "px": 420 }, "content": { "mod": "work-graph" } }'
 } catch {
   Write-Host $_.Exception.Message -ForegroundColor Red
 } finally {

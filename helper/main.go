@@ -45,13 +45,15 @@ func main() {
 		runGate()
 	case "steps":
 		emit(runSteps(os.Args[2:]))
+	case "setup":
+		os.Exit(runSetup(os.Args[2:]))
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: work-graph graph <terminal> [--base <root>=<ref>]... | graph-file <transcript> <cwd> [--base <root>=<ref>]... | diff <transcript> <tool use id> | filediff <cwd> <path> [--base <ref>] | branches <cwd> | gate | steps <session id>... | version")
+	fmt.Fprintln(os.Stderr, "usage: work-graph graph <terminal> [--base <root>=<ref>]... | graph-file <transcript> <cwd> [--base <root>=<ref>]... | diff <transcript> <tool use id> | filediff <cwd> <path> [--base <ref>] | branches <cwd> | gate | steps <session id>... | setup [--dry-run] [--undo] | version")
 	os.Exit(2)
 }
 

@@ -45,6 +45,8 @@ Go is needed only to build the helper from source.
 
 ## Install
 
+One command installs Work Graph and sets up Claude Code for it.
+
 macOS and Linux:
 
 ```sh
@@ -57,10 +59,12 @@ Windows (PowerShell, not tested yet):
 irm https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.ps1 | iex
 ```
 
-Or ask the agent running in Herdr:
+Or ask Claude (or another agent) to do it:
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/noman-git/work-graph
+Install Work Graph and set up Claude Code for it:
+curl -fsSL https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.sh | sh -s -- --setup
+Then tell me what it changed in ~/.claude.
 ```
 
 The script downloads the latest release for your system and checks it against the release's
@@ -69,10 +73,30 @@ The script downloads the latest release for your system and checks it against th
   `WORK_GRAPH_BIN` to use another folder
 - copies the mod to `~/.config/herdr-app/mods/work-graph`, or to `$HERDR_APP_HOME/mods/work-graph`
 - runs `herdr-app check` on the mod
-- adds the `/plan` command to `~/.claude/commands/` if you have none, and puts the plan rules in
-  `~/.local/share/work-graph/claude/`
-- prints the next steps (layout block, plan rules, gate hook). It does not edit your Claude
-  settings, `CLAUDE.md` or layouts.
+- asks "Set up Claude Code for Work Graph now? [Y/n]" and, on yes, runs `work-graph setup`
+
+### What `work-graph setup` changes
+
+All 3 changes are in `~/.claude`. If you do not have Claude Code yet, setup makes the files and
+Claude Code reads them when you install it.
+
+| File | Change |
+|---|---|
+| `CLAUDE.md` | Adds [the plan rules](claude/plan-workflow.md) at the end, between `<!-- work-graph -->` and `<!-- /work-graph -->`. Your own text stays as it is. If the file already has a "Plan-driven work (Work Graph)" section without these markers, setup skips the rules. |
+| `settings.json` | Adds [the gate hook](#the-gate-hook) to `hooks` > `PreToolUse`, if no hook there runs `work-graph gate`. Your other hooks and settings keep their values and order. The old file is copied to `settings.json.bak`. |
+| `commands/plan.md` | Adds the `/plan` command, if you do not have one. |
+
+Setup prints each change. Run it again at any time: it updates the rules block to the installed
+version and adds nothing twice.
+
+```sh
+work-graph setup --dry-run   # print the changes, write nothing
+work-graph setup --undo      # remove the rules block, the gate hook and our /plan
+```
+
+`--setup` (`-Setup` on Windows) runs setup without the question, and `--no-setup` (`-NoSetup`)
+skips it. With `irm | iex`, set `WORK_GRAPH_SETUP=yes` or `no`. With no terminal to ask in, the
+script skips setup and prints the command.
 
 Run the same command again to update. `WORK_GRAPH_VERSION=0.1.0` installs one version.
 
@@ -140,15 +164,15 @@ Steps come from lines that Claude writes in its replies. Nothing is guessed:
 A box ticked in the plan file marks the step done. The tick can come from an Edit or from a Bash
 command such as `sed -i`.
 
-To make Claude work this way:
-- Add `claude/plan-workflow.md` to your `~/.claude/CLAUDE.md` (or a repo's `CLAUDE.md`).
-- Copy `claude/commands/plan.md` to `~/.claude/commands/`. `/plan <what>` then writes the plan and
-  waits for your OK.
-- Add `.plans/` to your global git ignore file.
+`work-graph setup` makes Claude work this way: it adds the plan rules to `~/.claude/CLAUDE.md`,
+the gate hook and the `/plan` command (see [Install](#install)). `/plan <what>` writes the plan and
+waits for your OK. Add `.plans/` to your global git ignore file. To use the rules in one repo only,
+copy `claude/plan-workflow.md` to that repo's `CLAUDE.md` in place of setup.
 
 ### The gate hook
 
-The gate makes the step lines hard to skip. Add this to `~/.claude/settings.json`:
+The gate makes the step lines hard to skip. `work-graph setup` adds it to
+`~/.claude/settings.json`. Added by hand, it is:
 
 ```json
 {
@@ -209,6 +233,7 @@ For `keys.json` or `herdr-app do work-graph.<command>`:
 | `branches <cwd>` | Local and origin branches, default first |
 | `steps <session id>...` | The plan step and progress of each session |
 | `gate` | The PreToolUse hook (reads the hook input on stdin) |
+| `setup [--dry-run] [--undo]` | Adds the plan rules, the gate hook and `/plan` to `~/.claude` (see [Install](#install)) |
 
 The default base branch is the upstream of the branch you are on (on `develop`, `origin/develop`),
 so Git shows your uncommitted work and the commits not pushed yet. A branch with no upstream is

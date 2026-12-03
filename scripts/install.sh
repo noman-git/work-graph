@@ -3,14 +3,18 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.sh | sh
 #   scripts/install.sh --from-source     in a clone: build the helper with Go, copy the mod
+#   --setup / --no-setup                 set up Claude Code (work-graph setup) without asking, or skip it
 #
-# It never edits your Claude settings, CLAUDE.md or Herdr layouts; it prints those steps.
+# It asks before it sets up Claude Code: the plan rules in ~/.claude/CLAUDE.md, the gate hook in
+# ~/.claude/settings.json and the /plan command. `work-graph setup --undo` removes them.
+# It never edits Herdr layouts.
 # Environment:
 #   WORK_GRAPH_VERSION       release to install, such as 0.1.0 (default: the latest)
 #   WORK_GRAPH_REPO          GitHub repo (default: noman-git/work-graph)
 #   WORK_GRAPH_RELEASES_URL  where releases are (default: https://github.com/<repo>/releases)
 #   WORK_GRAPH_BIN           folder for the helper (default: ~/.local/bin)
 #   HERDR_APP_HOME           Herdr's folder (default: ~/.config/herdr-app)
+#   WORK_GRAPH_SETUP         yes or no: answer the Claude Code question without asking
 set -eu
 
 repo=${WORK_GRAPH_REPO:-noman-git/work-graph}
@@ -24,10 +28,13 @@ say() { printf 'work-graph: %s\n' "$*"; }
 die() { printf 'work-graph: %s\n' "$*" >&2; exit 1; }
 
 from_source=no
+setup=${WORK_GRAPH_SETUP:-ask}
 for arg in "$@"; do
   case "$arg" in
     --from-source) from_source=yes ;;
-    -h | --help) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    --setup) setup=yes ;;
+    --no-setup) setup=no ;;
+    -h | --help) sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) die "unknown option: $arg (see --help)" ;;
   esac
 done
@@ -124,23 +131,26 @@ if command -v herdr-app >/dev/null 2>&1; then herdr-app check "$mod_dir" || true
 elif [ -x "$HOME/.local/bin/herdr-app" ]; then "$HOME/.local/bin/herdr-app" check "$mod_dir" || true
 else say "Herdr is not installed: get it from https://herdr.dev"; fi
 
-if [ ! -e "$HOME/.claude/commands/plan.md" ]; then
-  mkdir -p "$HOME/.claude/commands"
-  cp "$share/claude/commands/plan.md" "$HOME/.claude/commands/plan.md"
-  say "added the /plan command: ~/.claude/commands/plan.md"
-elif ! cmp -s "$share/claude/commands/plan.md" "$HOME/.claude/commands/plan.md"; then
-  say "~/.claude/commands/plan.md is yours and was left as it is; ours is $share/claude/commands/plan.md"
+case "$setup" in yes | no) ;; *) setup=ask ;; esac
+if [ "$setup" = ask ]; then
+  setup=no
+  if { : </dev/tty; } 2>/dev/null; then
+    printf '\nSet up Claude Code for Work Graph now? It adds the plan rules to ~/.claude/CLAUDE.md,\nthe gate hook to ~/.claude/settings.json and the /plan command. [Y/n] '
+    read -r answer </dev/tty || answer=n
+    case "$answer" in "" | [Yy]*) setup=yes ;; esac
+  fi
+fi
+if [ "$setup" = yes ]; then
+  echo
+  "$bin_dir/work-graph" setup --from "$share/claude" --bin "$bin_dir/work-graph" || say "setup failed; run it again with: $bin_dir/work-graph setup"
+else
+  say "Claude Code is not set up; to do it later: $bin_dir/work-graph setup"
 fi
 
 cat <<EOF
 
-Next steps:
-  1. Show it: the command palette, "Work Graph", or a block in a layout:
-     { "id": "work-graph", "type": "block", "size": { "px": 420 }, "content": { "mod": "work-graph" } }
-  2. Add the plan rules to ~/.claude/CLAUDE.md: $share/claude/plan-workflow.md
-  3. Optional, the gate hook in ~/.claude/settings.json ("hooks" > "PreToolUse"):
-     { "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash|Agent",
-       "hooks": [{ "type": "command", "command": "$bin_dir/work-graph gate", "timeout": 5 }] }
+Next step: show the panel: the command palette, "Work Graph", or a block in a layout:
+  { "id": "work-graph", "type": "block", "size": { "px": 420 }, "content": { "mod": "work-graph" } }
 EOF
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
