@@ -178,6 +178,7 @@ export function routeRows(m, opts) {
   const subs = Object.values(m.agents).filter((g) => g.kind === "sub" && open(g.letter) && m.actions.some((a) => a.a === g.letter && want(a)));
   const rows = [];
   const lastStep = {};
+  let lastSess = null;
   const joined = new Set();
   const backAt = new Map(m.backs.map((b) => [b.at, b]));
   const retAt = new Map(m.backs.filter((b) => b.ret).map((b) => [b.ret, b]));
@@ -198,6 +199,14 @@ export function routeRows(m, opts) {
     const sub = g?.kind === "sub";
     if (sub && !open(a.a)) continue;
     // A filter can hide the call that started a subagent; its rows still get their step header.
+    const owner = sub ? g.owner : a.a;
+    // Another session's rows came in between: this session's block starts again under its own header.
+    if (lastSess !== null && lastSess !== owner && lastStep[owner] === a.s) {
+      flush();
+      rows.push({ type: "head", step: a.step, session: owner, text: a.s === "0" ? "No step" : `Step ${a.s} · ${a.step.title}`, color: a.step.color, back: false });
+      sec[owner] = (sec[owner] ?? 0) + 1;
+    }
+    lastSess = owner;
     if (sub && lastStep[g.owner] !== a.s) {
       flush();
       rows.push({ type: "head", step: a.step, session: g.owner, text: a.s === "0" ? "No step" : `Step ${a.s} · ${a.step.title}`, color: a.step.color, back: false });

@@ -16,7 +16,7 @@ All colors come from `theme()`, except these:
 - session colors `#8fc8ff #c9b8ff #9ad8f5 #e0b8f5 #b0c4ff` and subagent colors `#f2a6e6 #b9adff #7fdcf0 …`
 - status colors: green `#3fae6a` (+, PASS), red `#e5484d` (−, FAIL, back), amber `#e5b440` (running); on a light theme (background brighter than mid grey) `#1a7f43`, `#c4282e` and `#9a6700`, and diff line fills at 18% in place of 11%
 
-Steps and agents never use green, red or amber; yellow `#f5d36b` (`#8a5a00` on a light theme) is only for "This file is not tracked by git" and the Untracked file note. Error text is `#f0787c` (`#b0262c` light). On a light theme, a step, session or subagent color used as text is darkened until it has 4.5:1 contrast with the background (`ink()` in `model.js`); fills and lines keep the color.
+Steps and agents never use green, red or amber; yellow `#f5d36b` (`#8a5a00` on a light theme) is only for "This file is not tracked by git": one line after the view switch of a file sheet, for an untracked or git-ignored file, never a banner. Error text is `#f0787c` (`#b0262c` light). On a light theme, a step, session or subagent color used as text is darkened until it has 4.5:1 contrast with the background (`ink()` in `model.js`); fills and lines keep the color.
 
 **Text levels.** Three, from the theme: `foreground` for names, values, commands and control labels; `muted` for everything you click or need to read that is secondary (verbs, paths, counts, off toggles, unpicked options, labels, empty states); `dim` only for disabled options, to-do step numbers, fold arrows, diff line numbers and lane tick IDs. Text on a step or status fill is `#0f1013`.
 
@@ -57,6 +57,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
     - one slot per subagent with small squares
     - curves where work moves between steps, a red curve for "Back to step n"
   - **Step headers:** 28 px, with a badge, the title in the step color, an 11% step tint and the session letter on the right.
+    A header starts when a session changes its step, and also each time the log switches to another session. When two sessions work at the same time, each block holds the rows of one session and one step; a session that comes back after the other one gets its current step header again (not "again", not "Back to step").
   - **Rows:** 24 px, with a 6% step tint and these parts:
     - the ID in the agent's color (#12, W3, L2)
     - a verb (read, edit, write, ran, agent)

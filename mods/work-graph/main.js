@@ -7,7 +7,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView } from "gpui-base";
 import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window as hwin } from "herdr";
-import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK, FAIL_TEXT, ATTN, ATTN_BG, LINE_BG, MUTED, DIM, TEXT_ON_COLOR, TYPE, ink, setTone } from "./model.js";
+import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK, FAIL_TEXT, ATTN, LINE_BG, MUTED, DIM, TEXT_ON_COLOR, TYPE, ink, setTone } from "./model.js";
 import { lanesView, codeView } from "./full.js";
 
 const MOD = "work-graph";
@@ -945,10 +945,6 @@ export default class WorkGraph extends View {
       .child(div().pt(5).mt(4).border_t(1).border_color(t.border).px(2).text_size(TYPE.micro).text_color(t.muted).child("Changes since the merge-base of HEAD and this branch. Uncommitted files are always included."));
   }
 
-  note(t, text) {
-    return div().mx(10).mt(8).px(10).py(7).rounded(7).text_size(TYPE.body).bg(ATTN_BG).text_color(ATTN).flex_none().child(text);
-  }
-
   sheetMeta(t, a) {
     return h_flex().gap(6).items_center()
       .child(this.letter(t, a.a, 11.5))
@@ -986,6 +982,7 @@ export default class WorkGraph extends View {
     if (sh.kind === "file") {
       const p = sh.path, repo = this.repoOf(p), gf = this.gitFile(p), d = this.diff;
       const root = repo?.root ?? m.d.cwd;
+      const untracked = Boolean(sh.ignored) || gf?.st === "?" || (sh.src === "git" && d?.git === "untracked");
       const srcs = [["git", "Git"], ...(a ? [["edit", "This edit"]] : []), ["edits", "All agent edits"]];
       const seg = this.seg(t, "src", srcs.map(([k, l]) => ({ id: k, label: l, off: k === "git" && sh.ignored ? "Git does not track this file" : null })), sh.src,
         (v, cx) => { sh.src = v; this.baseMenu = false; this.loadSheet(cx); });
@@ -1003,10 +1000,9 @@ export default class WorkGraph extends View {
         .when(Boolean(a), (el) => el.child(this.sheetMeta(t, a)))
         .child(h_flex().gap(6).items_center().flex_wrap().child(seg)
           .when(sh.src === "git", (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
-          .when(Boolean(sh.ignored), (el) => el.child(div().text_size(TYPE.label).text_color(ATTN).child("This file is not tracked by git"))));
-      const banner = !sh.ignored && sh.src === "git" && d?.git === "untracked" ? this.note(t, "Untracked file: git has no older copy of it, so every line shows as added. It is not committed and not staged.") : null;
+          .when(untracked, (el) => el.child(div().text_size(TYPE.label).text_color(ATTN).child("This file is not tracked by git"))));
       return box.child(head).when(this.baseMenu && sh.src === "git", (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
-        .when(Boolean(banner), (el) => el.child(banner)).child(this.diffBody(t));
+        .child(this.diffBody(t));
     }
     if (!a) return box.child(div().p(16).text_size(TYPE.body).text_color(t.muted).child("This action is gone."));
     const what = a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.path ? this.rel(a.path) : a.t;
