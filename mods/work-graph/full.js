@@ -3,7 +3,9 @@
 
 import { div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { shown, label, KIND, RED, RUN, OK } from "./model.js";
+import { shown, label, KIND, RED, RUN, OK, TEXT_ON_COLOR, TYPE, ink } from "./model.js";
+
+const CLEAR = "#00000000";
 
 const MONO = "Geist Mono";
 const COLW = 26;
@@ -33,9 +35,9 @@ function laneHead(v, t, s, h, git) {
     .when(!live, (el) => el.opacity(0.3).cursor_default())
     .when(live, (el) => el.on_click((_e, cx) => { v.setStep(s.id); cx.notify(); }))
     .child(v.badge(s, Math.min(18, h - 6)))
-    .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(s.state === "current" ? s.color : s.id === "0" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
+    .child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).text_color(s.state === "current" ? ink(s.color) : s.id === "0" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
     .when(hot, (el) => el.child(h_flex().w(84).flex_none().justify_end().child(v.hint(t, sel ? "show all" : "only this step", "filter"))))
-    .when(!hot, (el) => el.child(h_flex().w(84).flex_none().justify_end().gap(4).font_family(MONO).text_size(10.5).text_color(t.dim)
+    .when(!hot, (el) => el.child(h_flex().w(84).flex_none().justify_end().gap(4).font_family(MONO).text_size(TYPE.id).text_color(t.muted)
       .when(own.length > 0, (e2) => e2.child(div().child(String(own.length))))
       .when(add > 0 || del > 0, (e2) => e2.child(div().text_color(OK).child(`+${add}`)).when(del > 0, (e3) => e3.child(div().text_color(RED).child(`−${del}`))))));
 }
@@ -68,12 +70,12 @@ function lanes(v, t, now, H) {
   const paths = [];
   const els = [];
   const CH = TOP + n * LH + 4;
-  for (const s of m.steps) els.push(div().absolute().left(0).top(TOP + s.idx * LH).w(W).h(LH).bg(v.step === s.id ? s.color + "24" : s.idx % 2 ? "#ffffff05" : "#00000000"));
+  for (const s of m.steps) els.push(div().absolute().left(0).top(TOP + s.idx * LH).w(W).h(LH).bg(v.step === s.id ? s.color + "24" : s.idx % 2 ? t.hover : CLEAR));
   for (const a of acts) {
     if (a.a !== "M" || !(a.lid === "#1" || Number(a.lid.slice(1)) % 5 === 0)) continue;
     const x = X(a);
     if (!inView(x)) continue;
-    els.push(div().absolute().left(x - 20).top(4).w(40).text_center().text_size(10).font_family(MONO).text_color(t.dim).child(a.lid));
+    els.push(div().absolute().left(x - 20).top(4).w(40).text_center().text_size(TYPE.micro).font_family(MONO).text_color(t.dim).child(a.lid));
   }
   const backAt = new Map(m.backs.map((b) => [b.at, b]));
   const retAt = new Set(m.backs.filter((b) => b.ret).map((b) => b.ret));
@@ -86,7 +88,7 @@ function lanes(v, t, now, H) {
       const x1 = X(A), x2 = X(B);
       if (!inView(x1) && !inView(x2) && !(x1 < 0 && x2 > W)) continue;
       const back = backAt.get(B.seq), ret = retAt.has(B.seq);
-      paths.push(seg(x1, Y(A), x2, Y(B), back ? RED : k === "M" ? "#7d828c" : g.color, back ? 2.5 : 1.6, ret));
+      paths.push(seg(x1, Y(A), x2, Y(B), back ? RED : k === "M" ? t.muted : g.color, back ? 2.5 : 1.6, ret));
     }
   }
   for (const g of subs) {
@@ -121,16 +123,16 @@ function lanes(v, t, now, H) {
       .bg(sub ? t.background : a.st === "fail" ? t.background : c + (read ? "40" : "66")).border(1.5).border_color(sub ? (a.st === "fail" ? RED : g.color) : a.a === "M" ? c : g?.color ?? c)
       .opacity(dim ? 0.22 : 1)
       .flex().items_center().justify_center().cursor_pointer().hover((x) => x.border_color(t.foreground))
-      .tooltip(`${a.lid} · ${KIND[a.k]?.[0] ?? a.k} · ${a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.t} · click to open`)
+      .tooltip(`${a.lid} · ${KIND[a.k] ?? a.k} · ${a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.t} · click to open`)
       .on_click((_e, cx) => { v.openSheet(a, cx); cx.notify(); })
-      .when(!read && r >= 7, (el) => el.child(div().text_size(sub || txt.length > 2 ? 7.5 : 9).font_family(MONO).font_weight(600).text_color(sub ? g.color : t.foreground).child(txt))));
+      .when(!read && r >= 7, (el) => el.child(div().text_size(sub || txt.length > 2 ? 7.5 : 9).font_family(MONO).font_weight(600).text_color(sub ? ink(g.color) : t.foreground).child(txt))));
   }
   const lastA = acts[acts.length - 1];
   if (lastA) {
     const nx = X(lastA) + 18;
     if (inView(nx)) {
       paths.push({ path: PathBuilder.stroke(1.5).dash_array([3, 3]).move_to(nx, TOP - 4).line_to(nx, CH).build(), color: RUN });
-      els.push(div().absolute().left(Math.min(nx + 4, W - 30)).top(TOP - 4).text_size(10.5).text_color(RUN).child("now"));
+      els.push(div().absolute().left(Math.min(nx + 4, W - 30)).top(TOP - 4).text_size(TYPE.micro).text_color(RUN).child("now"));
     }
   }
   const layer = (p) => window.paint_path(p.path, p.color).absolute().left(0).top(0).w(W).h(CH);
@@ -190,16 +192,16 @@ function code(v, t, now) {
       .when(!changed, (el) => el.border_dashed()).tooltip(`${f.path} · click to open its diff`).cursor_pointer().hover((x) => x.bg(t.hover).border_color(t.foreground))
       .on_click((_e, cx) => { v.fileSheet(f.path, cx); cx.notify(); })
       .child(h_flex().gap(6).items_center()
-        .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(11).text_color(RUN).child(gf.st)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_weight(600).text_color(f.acts.length ? t.foreground : t.muted).child(base(f.path)))
+        .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(TYPE.label).text_color(RUN).child(gf.st)))
+        .child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).font_weight(600).text_color(f.acts.length ? t.foreground : t.muted).child(base(f.path)))
         .child(h_flex().gap(3).children(who.map((k) => v.letter(t, k, 10.5)))))
       .child(h_flex().gap(4).items_center()
-        .when(!f.acts.length, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("no agent")))
-        .children(steps.map((s) => div().w(15).h(15).rounded(15).bg(s.color).flex().items_center().justify_center().text_size(9).font_family(MONO).font_weight(700).text_color("#0f1013").child(s.id)))
+        .when(!f.acts.length, (el) => el.child(div().text_size(TYPE.micro).text_color(t.muted).child("no agent")))
+        .children(steps.map((s) => div().w(15).h(15).rounded(15).bg(s.color).flex().items_center().justify_center().text_size(TYPE.id).font_family(MONO).font_weight(700).text_color(TEXT_ON_COLOR).child(s.id)))
         .child(div().flex_1())
-        .children(recent.map((a) => div().text_size(10).font_family(MONO).text_color(m.agents[a.a]?.color ?? t.muted).child(a.lid))))
-      .when(Boolean(gf) && (gf.add > 0 || gf.del > 0), (el) => el.child(h_flex().gap(6).text_size(10.5).font_family(MONO)
-        .child(div().text_color(OK).child(`+${gf.add}`)).child(div().text_color(RED).child(`−${gf.del}`)).child(div().text_color(t.dim).child(gf.dirty ? "uncommitted" : "committed"))));
+        .children(recent.map((a) => div().text_size(TYPE.id).font_family(MONO).text_color(ink(m.agents[a.a]?.color) ?? t.muted).child(a.lid))))
+      .when(Boolean(gf) && (gf.add > 0 || gf.del > 0), (el) => el.child(h_flex().gap(6).text_size(TYPE.id).font_family(MONO)
+        .child(div().text_color(OK).child(`+${gf.add}`)).child(div().text_color(RED).child(`−${gf.del}`)).child(div().text_color(t.muted).child(gf.dirty ? "uncommitted" : "committed"))));
   };
   const gitPaths = v.gitSet();
   const steps = v_flex().id("code-steps").w(240).flex_none().h_full().border_r(1).border_color(t.border).py(6)
@@ -208,17 +210,17 @@ function code(v, t, now) {
       .when(!v.stepLive(s.id, gitPaths), (el) => el.opacity(0.3).cursor_default())
       .when(v.stepLive(s.id, gitPaths), (el) => el.on_click((_e, cx) => { v.setStep(s.id); cx.notify(); }))
       .child(v.badge(s, 18))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(s.state === "todo" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
+      .child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).text_color(s.state === "todo" ? t.muted : t.foreground).child(s.id === "0" ? "No step" : s.title))
       .child(v.hot === `cs:${s.id}` && v.stepLive(s.id, gitPaths) ? v.hint(t, v.step === s.id ? "show all" : "only this step", "filter")
-        : div().text_size(11).text_color(t.dim).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
+        : div().text_size(TYPE.label).text_color(t.muted).child(String(m.actions.filter((a) => a.s === s.id && v.passes(a, gitPaths)).length || "")))));
   const empty = git ? (v.gitFiles(true) ? "Git reports no changes." : "The session folder is not a git repo.") : "No files touched yet.";
   const cols = h_flex().id("code-cols").flex_1().min_w(0).h_full().p(14).gap(18).items_start().overflow_x_scrollbar()
     .children([...groups.entries()].map(([d, fs]) => v_flex().gap(10).flex_none()
-      .child(div().text_size(11).font_family(MONO).text_color(t.dim).child(d))
+      .child(div().text_size(TYPE.label).font_family(MONO).text_color(t.muted).child(d))
       .children(fs.map(card))));
   const main = v_flex().flex_1().min_w(0).h_full()
     .child(h_flex().px(14).pt(10).child(v.scopeBar(t)))
-    .child(list.length ? cols : div().p(16).text_size(12).text_color(t.dim).child(empty));
+    .child(list.length ? cols : div().p(16).text_size(TYPE.body).text_color(t.muted).child(empty));
   return h_flex().size_full().child(steps).child(main);
 }
 

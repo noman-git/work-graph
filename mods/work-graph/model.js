@@ -5,11 +5,65 @@
 export const STEP_COLORS = ["#7b8190", "#45c4e6", "#5b8def", "#8b7cf6", "#bd78f0", "#e06fd2", "#7fa6cc", "#a9a3f7", "#3f9fc4"];
 const SESSION_COLORS = { W: "#8fc8ff", V: "#c9b8ff", U: "#9ad8f5", T: "#e0b8f5", S: "#b0c4ff" };
 const SUB_COLORS = ["#f2a6e6", "#b9adff", "#7fdcf0", "#d0a8ff", "#9fb8ff", "#e8b0f0", "#a0e0f5", "#c8c0ff"];
-export const KIND = { R: ["read", "#8d929c"], E: ["edit", "#a9b4c6"], W: ["write", "#a9b4c6"], $: ["command", "#c7cad1"], "?": ["search", "#8d929c"], A: ["subagent", "#9fb8ff"], O: ["tool", "#8d929c"] };
+export const KIND = { R: "read", E: "edit", W: "write", $: "command", "?": "search", A: "subagent", O: "tool" };
 export const VERB = { R: "read", E: "edit", W: "write", $: "ran", "?": "searched", A: "agent", O: "used" };
-export const RED = "#e5484d";
-export const RUN = "#e5b440";
-export const OK = "#3fae6a";
+export let RED = "#e5484d";
+export let RUN = "#e5b440";
+export let OK = "#3fae6a";
+export let FAIL_TEXT = "#f0787c";
+export let ATTN = "#f5d36b";
+export let ATTN_BG = "#e5b44022";
+export let LINE_BG = "1c";
+export let MUTED = "#98999b";
+export let DIM = "#696a6d";
+export const TEXT_ON_COLOR = "#0f1013";
+
+// Dark values are for dark themes; a light theme gets darker text colors and stronger diff fills.
+const TONES = {
+  dark: { RED: "#e5484d", RUN: "#e5b440", OK: "#3fae6a", FAIL_TEXT: "#f0787c", ATTN: "#f5d36b", ATTN_BG: "#e5b44022", LINE_BG: "1c" },
+  light: { RED: "#c4282e", RUN: "#9a6700", OK: "#1a7f43", FAIL_TEXT: "#b0262c", ATTN: "#8a5a00", ATTN_BG: "#e5b4402e", LINE_BG: "2e" },
+};
+
+export function isLight(hex) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex ?? "");
+  if (!m) return false;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140;
+}
+
+/** Sets the status colors and greys for theme `t`. Call once per render, before any view reads them. */
+export function setTone(t) {
+  ({ RED, RUN, OK, FAIL_TEXT, ATTN, ATTN_BG, LINE_BG } = TONES[isLight(t?.background) ? "light" : "dark"]);
+  MUTED = t?.muted ?? MUTED;
+  DIM = t?.dim ?? DIM;
+  BG = /^#[0-9a-f]{6}/i.test(t?.background ?? "") ? t.background.slice(0, 7) : BG;
+  LIGHT = isLight(BG);
+}
+
+let BG = "#17191d";
+let LIGHT = false;
+const INKS = new Map();
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const contrast = (a, b) => { const [x, y] = [lum(rgbOf(a)), lum(rgbOf(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+/** A step, session or subagent color for text: as is on a dark theme, darkened to 4.5:1 on a light one. Fills keep the color. */
+export function ink(c) {
+  if (!LIGHT || !/^#[0-9a-f]{6}$/i.test(c ?? "")) return c;
+  const key = BG + c;
+  if (INKS.has(key)) return INKS.get(key);
+  let rgb = rgbOf(c);
+  const hex = (v) => "#" + v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+  for (let i = 0; i < 40 && contrast(hex(rgb), BG) < 4.5; i++) rgb = rgb.map((x) => x * 0.94);
+  INKS.set(key, hex(rgb));
+  return hex(rgb);
+}
+
+// Type scale from the design system. Mono sizes go with MONO or a diff font; glyphs inside shapes size from the shape.
+export const TYPE = { title: 13, prose: 12.5, body: 12, control: 12, label: 11, micro: 10.5, monoStrong: 12.5, mono: 11.5, id: 10.5, diff: 12, glyph: 13 };
 
 export const ROW = { ev: 24, head: 28, join: 22, reads: 24, checks: 24 };
 const COL = 9;

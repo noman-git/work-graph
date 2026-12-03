@@ -14,16 +14,20 @@ It opens as a side panel and expands to a wide tab with lanes. A Claude Code hoo
 All colors come from `theme()`, except these:
 - the step palette: `#7b8190` for "No step", then `#45c4e6 #5b8def #8b7cf6 #bd78f0 #e06fd2 #7fa6cc #a9a3f7 #3f9fc4` in turn
 - session colors `#8fc8ff #c9b8ff #9ad8f5 #e0b8f5 #b0c4ff` and subagent colors `#f2a6e6 #b9adff #7fdcf0 …`
-- status colors: green `#3fae6a` (+, PASS), red `#e5484d` (−, FAIL, back), amber `#e5b440` (running)
+- status colors: green `#3fae6a` (+, PASS), red `#e5484d` (−, FAIL, back), amber `#e5b440` (running); on a light theme (background brighter than mid grey) `#1a7f43`, `#c4282e` and `#9a6700`, and diff line fills at 18% in place of 11%
 
-Steps and agents never use green, red or amber; yellow `#f5d36b` is only for "This file is not tracked by git". Text is the UI font. IDs, commands and paths use Geist Mono; diffs use JetBrains Mono NL from the mod's `fonts/`.
+Steps and agents never use green, red or amber; yellow `#f5d36b` (`#8a5a00` on a light theme) is only for "This file is not tracked by git" and the Untracked file note. Error text is `#f0787c` (`#b0262c` light). On a light theme, a step, session or subagent color used as text is darkened until it has 4.5:1 contrast with the background (`ink()` in `model.js`); fills and lines keep the color.
+
+**Text levels.** Three, from the theme: `foreground` for names, values, commands and control labels; `muted` for everything you click or need to read that is secondary (verbs, paths, counts, off toggles, unpicked options, labels, empty states); `dim` only for disabled options, to-do step numbers, fold arrows, diff line numbers and lane tick IDs. Text on a step or status fill is `#0f1013`.
+
+**Type.** One `TYPE` table in `model.js`: title 13/600, prose 12.5 (Plan sheet), body 12, control 12/500, label 11, micro 10.5, and mono 12.5 (file sheet name), 11.5 (commands, paths), 10.5 (IDs, badges); diffs 12. Nothing is smaller than 10.5 except glyphs inside markers, which size from the marker. Text is the UI font. IDs, commands and paths use Geist Mono; diffs use JetBrains Mono NL from the mod's `fonts/`.
 
 **Controls.** Every control is one of three kinds, each with one look:
-- **Button** (opens or does something): 24 px, 1 px `input` border, `raised` fill, an icon from the mod's `icons/`, then › (opens a sheet) or ▾ (opens a menu), or a count in a round badge.
+- **Button** (opens or does something): 24 px, 1 px `input` border and no fill, an icon from the mod's `icons/`, then › (opens a sheet) or ▾ (opens a menu), or a count in a round badge. While its sheet or menu is open it is filled (`selected`) with a lighter border; hover adds a light fill.
 - **Switch** (picks one view): one sunken track (`canvas`, 1 px border) with the picked option raised (`selected`). An option that cannot be picked is struck through, with a tooltip.
-- **Toggle** (on or off): a 24 px pill with a checkbox; on is `selected` with a tick, off is an outline with dim text.
+- **Toggle** (on or off): a 24 px pill with a checkbox; on is `selected` with a tick, off is an outline with an empty box and `muted` (not dim) text, so it does not read as disabled.
 
-Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes is the diff icon and its count, with a border and no fill. Content you click stays quiet and shows a hover hint: log rows get a stronger tint and a "›", step headers a stronger tint and the filter icon, lane names and Code step names "only this step" (or "show all") with the filter icon; lane chips and file cards get a white border.
+Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes is a button with only the diff icon and its count. Content you click stays quiet and shows a hover hint: log rows get a stronger tint and a "›", step headers a stronger tint and the filter icon, lane names and Code step names "only this step" (or "show all") with the filter icon; lane chips and file cards get a white border.
 
 **Panel** (narrower than 760 px), top to bottom:
 - **Title bar, 34 px:**

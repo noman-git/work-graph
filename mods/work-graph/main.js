@@ -7,7 +7,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, TextView } from "gpui-base";
 import { checking, exec, focused, home, layout, nextCommand, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window as hwin } from "herdr";
-import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK } from "./model.js";
+import { model, routeRows, shown, label, dur, diffRows, kindOf, planMarks, KINDS, DROW, VERB, RED, RUN, OK, FAIL_TEXT, ATTN, ATTN_BG, LINE_BG, MUTED, DIM, TEXT_ON_COLOR, TYPE, ink, setTone } from "./model.js";
 import { lanesView, codeView } from "./full.js";
 
 const MOD = "work-graph";
@@ -127,7 +127,7 @@ const tint = (c, a) => (/^#[0-9a-fA-F]{6}$/.test(c ?? "") ? c + a : c);
 const meta = (a) => {
   if (a.st === "fail") return ["failed", RED];
   if (a.st === "gate") return ["stopped by gate", RUN];
-  if (a.st === "deny") return ["refused", "#8d929c"];
+  if (a.st === "deny") return ["refused", MUTED];
   if (a.st === "run") return ["running", RUN];
   if (a.add || a.del) return [`+${a.add}${a.del ? ` −${a.del}` : ""}`, OK];
   return null;
@@ -325,8 +325,8 @@ export default class WorkGraph extends View {
         tip: m.plan.path ?? "Show the plan", click: (_e, cx) => { this.openPlan(cx); cx.notify(); } }))
       .child(div().flex_1())
       .when(wide, (el) => el.child(this.seg(t, "full", [{ id: "lanes", label: "Lanes" }, { id: "code", label: "Code" }], this.full === "code" ? "code" : "lanes", (v) => this.setFull(v))))
-      .child(this.ghost(t, "changes", [svg(ICON("diff")).size(13).flex_none(), this.count(t, n)], `Changed files: ${n}`,
-        (_e, cx) => { this.openChanges(); cx.notify(); }, true))
+      .child(this.button(t, "changes", null, { icon: "diff", count: n, on: this.sheet?.kind === "changes", tip: `Changed files: ${n}`,
+        click: (_e, cx) => { this.openChanges(); cx.notify(); } }))
       .when(live, (el) => el.child(div().w(7).h(7).flex_none().rounded(7).bg(OK).loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(this.expanded
         ? this.button(t, "size", "⤡ Back to panel", { tip: "Back to the side panel", click: (_e, cx) => { this.toggleSize(); cx.notify(); } })
@@ -347,7 +347,7 @@ export default class WorkGraph extends View {
         .h(compact ? 10 : 18).rounded(compact ? 3 : 4).flex().items_center().justify_center().cursor_pointer()
         .bg(fill ?? t.hover).border(sel || s.state === "current" ? 1.5 : 0).border_color(sel ? t.foreground : s.color)
         .when(s.state === "current", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1600 }))
-        .text_size(10.5).font_family(MONO).font_weight(700).text_color(s.state === "done" ? "#0f1013" : s.state === "todo" ? t.dim : s.color)
+        .text_size(TYPE.id).font_family(MONO).font_weight(700).text_color(s.state === "done" ? TEXT_ON_COLOR : s.state === "todo" ? t.dim : ink(s.color))
         .tooltip(live ? `Show only step ${s.id} · ${s.title}` : `Step ${s.id} · ${s.title} · nothing from ${this.f ? this.agentName(this.f) : "the filter"} here`)
         .when(live && !sel, (el) => el.hover((x) => x.border(1.5).border_color(t.foreground)))
         .when(!live, (el) => el.opacity(0.25).cursor_default())
@@ -359,15 +359,15 @@ export default class WorkGraph extends View {
     const cur = this.m.step(this.step ?? this.m.agents.M?.step ?? "0");
     const done = steps.filter((s) => s.state === "done").length;
     return v_flex().flex_none().child(bar)
-      .child(h_flex().px(10).pb(3).gap(8).items_center().text_size(11)
-        .child(div().flex_1().min_w(0).truncate().text_color(cur.id === "0" ? t.dim : cur.color).child(cur.id === "0" ? `No step · ${n} steps` : `Step ${cur.id} of ${n} · ${cur.title}`))
-        .child(div().flex_none().text_color(t.dim).child(`${done} done`)));
+      .child(h_flex().px(10).pb(3).gap(8).items_center().text_size(TYPE.label)
+        .child(div().flex_1().min_w(0).truncate().text_color(cur.id === "0" ? t.dim : ink(cur.color)).child(cur.id === "0" ? `No step · ${n} steps` : `Step ${cur.id} of ${n} · ${cur.title}`))
+        .child(div().flex_none().text_color(t.muted).child(`${done} done`)));
   }
 
   token(t, id, lead, text, clear) {
-    return h_flex().id(id).h(24).pl(7).pr(3).gap(5).items_center().rounded(6).bg(t.selected ?? t.hover).text_size(12).text_color(t.foreground).flex_none()
+    return h_flex().id(id).h(24).pl(7).pr(3).gap(5).items_center().rounded(6).bg(t.selected ?? t.hover).text_size(TYPE.body).text_color(t.foreground).flex_none()
       .child(lead).child(div().max_w(120).truncate().child(text))
-      .child(div().id(`${id}-x`).w(16).text_center().cursor_pointer().text_color(t.dim).hover((x) => x.text_color(t.foreground))
+      .child(div().id(`${id}-x`).w(16).text_center().cursor_pointer().text_color(t.muted).hover((x) => x.text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); clear(); cx.notify(); }).child("×"));
   }
 
@@ -380,11 +380,11 @@ export default class WorkGraph extends View {
         files ? "files" : "all", (v) => { this.only = v; this.rebuild(); })))
       .when(Boolean(this.step), (el) => el.child(this.token(t, "tok-step", this.badge(m.step(this.step), 14), `Step ${this.step}`, () => this.setStep(null))))
       .when(Boolean(this.f), (el) => el.child(this.token(t, "tok-who", this.letter(t, this.f), this.agentName(this.f), () => this.setFilter(null))))
-      .when(this.kinds.size > 0, (el) => el.child(this.token(t, "tok-kind", div().text_size(10.5).text_color(t.dim).child("Action"), KINDS.filter((k) => this.kinds.has(k.id)).map((k) => k.label).join(", "), () => this.setKind(null))))
+      .when(this.kinds.size > 0, (el) => el.child(this.token(t, "tok-kind", div().text_size(TYPE.micro).text_color(t.muted).child("Action"), KINDS.filter((k) => this.kinds.has(k.id)).map((k) => k.label).join(", "), () => this.setKind(null))))
       .child(this.button(t, "filter-menu", "Filter", { icon: "filter", chev: "▾", on: this.menu, tip: "Show only some agents or kinds of action", click: (_e, cx) => { this.menu = !this.menu; cx.notify(); } }))
       .child(div().flex_1())
-      .when(files, (el) => el.child(div().text_size(11).text_color(t.dim).child("File edits only, in time order")))
-      .when(!files, (el) => el.child(div().text_size(11).text_color(t.dim).child("Fold"))
+      .when(files, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("File edits only, in time order")))
+      .when(!files, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("Fold"))
         .child(fold("reads", "Reads", "Fold reads into one row"))
         .child(fold("subs", "Subagents", "Fold each subagent run into one row"))
         .child(fold("tests", "Tests", "Fold the commands of each step into one row")));
@@ -395,26 +395,26 @@ export default class WorkGraph extends View {
     const row = (id, lead, text, on, click, tip) => h_flex().id(id).h(26).px(8).gap(8).items_center().rounded(5).cursor_pointer().hover((x) => x.bg(t.hover))
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .on_click((_e, cx) => { click(); cx.notify(); })
-      .child(lead).child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(text))
-      .when(on, (el) => el.child(div().text_size(12).text_color(t.foreground).child("✓")));
+      .child(lead).child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).text_color(t.foreground).child(text))
+      .when(on, (el) => el.child(div().text_size(TYPE.body).text_color(t.foreground).child("✓")));
     const agents = m.d.order.filter((k) => m.agents[k]);
     const git = this.gitSet();
     const count = {};
     for (const a of m.actions) if (shown(m, a, this.f) && (!this.step || a.s === this.step)) { const k = kindOf(a, git); count[k] = (count[k] ?? 0) + 1; }
     const tips = { git: "Edits to files git lists as changed", nongit: "Edits to files git ignores, or outside the repo", read: "Reads and searches", cmd: "Commands that are not tests", test: "Commands that run tests (go test, npm test, pytest, …)", sub: "Subagent runs" };
-    const box = (on) => div().w(14).h(14).flex_none().rounded(3).border(1.5).border_color(on ? t.foreground : t.border).bg(on ? t.foreground : "#00000000").flex().items_center().justify_center()
-      .text_size(10).font_weight(700).text_color(t.background).child(on ? "✓" : "");
+    const box = (on) => div().w(14).h(14).flex_none().rounded(3).border(1.5).border_color(on ? t.foreground : t.border).bg(on ? t.foreground : CLEAR).flex().items_center().justify_center()
+      .text_size(TYPE.micro).font_weight(700).text_color(t.background).child(on ? "✓" : "");
     return h_flex().id("filter-pop").px(8).py(6).gap(6).items_start().border_b(1).border_color(t.border).bg(t.surface ?? t.background).flex_none()
       .child(v_flex().flex_1().min_w(0)
-        .child(div().px(8).py(3).text_size(10.5).text_color(t.dim).child("Agent"))
-        .child(row("fm-a-all", div().w(14).flex_none().text_size(11).text_color(t.dim).child("∗"), "All agents", !this.f, () => { this.setFilter(null); this.menu = false; }))
+        .child(div().px(8).py(3).text_size(TYPE.micro).text_color(t.muted).child("Agent"))
+        .child(row("fm-a-all", div().w(14).flex_none().text_size(TYPE.label).text_color(t.muted).child("∗"), "All agents", !this.f, () => { this.setFilter(null); this.menu = false; }))
         .children(agents.map((k) => row(`fm-a-${k}`, this.letter(t, k, 12), this.agentName(k), this.f === k, () => { this.setFilter(k); this.menu = false; }))))
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().px(8).py(3).gap(6).items_center().child(div().flex_1().text_size(10.5).text_color(t.dim).child("Action"))
-          .when(this.kinds.size > 0, (el) => el.child(div().id("fm-k-all").text_size(10.5).text_color(t.muted).cursor_pointer().hover((x) => x.text_color(t.foreground))
+        .child(h_flex().px(8).py(3).gap(6).items_center().child(div().flex_1().text_size(TYPE.micro).text_color(t.muted).child("Action"))
+          .when(this.kinds.size > 0, (el) => el.child(div().id("fm-k-all").text_size(TYPE.micro).text_color(t.muted).cursor_pointer().hover((x) => x.text_color(t.foreground))
             .on_click((_e, cx) => { this.setKind(null); cx.notify(); }).child("All"))))
         .children(KINDS.map((k) => row(`fm-k-${k.id}`, box(this.kinds.has(k.id)), k.label, false, () => this.setKind(k.id), tips[k.id])
-          .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(count[k.id] ?? 0))))));
+          .child(div().flex_none().font_family(MONO).text_size(TYPE.id).text_color(t.muted).child(String(count[k.id] ?? 0))))));
   }
 
   panelTop(t, wide) {
@@ -463,17 +463,17 @@ export default class WorkGraph extends View {
     const done = steps.filter((s) => s.checked).length;
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
       .child(h_flex().gap(8).items_center()
-        .child(div().flex_none().text_size(13).font_weight(600).text_color(t.foreground).child(m.plan.kind === "openspec" ? m.plan.name : m.plan.title || m.plan.name))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim)
+        .child(div().flex_none().text_size(TYPE.title).font_weight(600).text_color(t.foreground).child(m.plan.kind === "openspec" ? m.plan.name : m.plan.title || m.plan.name))
+        .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.muted)
           .child(`${done} of ${steps.length} done${cur ? ` · now step ${cur.id}` : ""}`))
         .child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center()
         .when(files.length > 1, (el) => el.child(this.seg(t, "plan-tabs", files.map((f) => ({ id: f.id, label: f.label })), tab?.id, (v) => { sh.tab = v; })))
-        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).tooltip(tab?.path ?? "").child(tab ? this.rel(tab.path) : "")));
-    if (!docs) return box.child(head).child(div().p(16).text_size(12).text_color(t.dim).child("Reading the plan…"));
-    if (!tab) return box.child(head).child(div().p(16).text_size(12).text_color(t.dim).child("Could not read the plan file."));
+        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.id).text_color(t.muted).tooltip(tab?.path ?? "").child(tab ? this.rel(tab.path) : "")));
+    if (!docs) return box.child(head).child(div().p(16).text_size(TYPE.body).text_color(t.muted).child("Reading the plan…"));
+    if (!tab) return box.child(head).child(div().p(16).text_size(TYPE.body).text_color(t.muted).child("Could not read the plan file."));
     const text = docs[tab.id];
-    let md = TextView.markdown(`plan-md-${tab.id}`, text).selectable(true).text_size(12.5);
+    let md = TextView.markdown(`plan-md-${tab.id}`, text).selectable(true).text_size(TYPE.prose);
     if (tab.id === "tasks") {
       for (const r of planMarks(text, steps)) {
         if (r.id === cur?.id) md = md.highlight_range(r.start, r.end, tint(r.color, "40"));
@@ -493,7 +493,7 @@ export default class WorkGraph extends View {
 
   letter(t, a, size = 11.5) {
     const g = this.m.agents[a];
-    return div().flex_none().font_family(MONO).font_weight(700).text_size(size).text_color(g?.color ?? t.muted).child(a);
+    return div().flex_none().font_family(MONO).font_weight(700).text_size(size).text_color(ink(g?.color) ?? t.muted).child(a);
   }
 
   badge(s, size = 18) {
@@ -502,36 +502,36 @@ export default class WorkGraph extends View {
     // A one or two character number fits a circle; a longer one (1.1, 12.3) gets a pill.
     const long = String(s.id).length > 2;
     return div().flex_none().w(long ? Math.round(size * 0.55 + String(s.id).length * size * 0.36) : size).h(size).rounded(size).flex().items_center().justify_center()
-      .bg(todo || ring ? "#00000000" : s.color).border(todo || ring ? 1.5 : 0).border_color(todo ? "#5d626c" : s.color)
+      .bg(todo || ring ? CLEAR : s.color).border(todo || ring ? 1.5 : 0).border_color(todo ? DIM : s.color)
       .when(s.state === "current", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1600 }))
-      .text_size(size * (long ? 0.5 : String(s.id).length > 1 ? 0.45 : 0.55)).font_family(MONO).font_weight(700).text_color(todo ? "#8d929c" : ring ? s.color : "#0f1013").child(s.id);
+      .text_size(size * (long ? 0.5 : String(s.id).length > 1 ? 0.45 : 0.55)).font_family(MONO).font_weight(700).text_color(todo ? MUTED : ring ? ink(s.color) : TEXT_ON_COLOR).child(s.id);
   }
 
   // ---- controls: every control is a button, a switch (seg) or a toggle, each with one look
   // (the "Work Graph Controls" artifact). Icon-only actions (⤢, ⤡, ✕) use ghost().
 
-  // A bordered button: icon, label, a dim mono part (sub), a count badge, then › or ▾.
+  // A bordered button: icon, label, a dim mono part (sub), a count badge, then › or ▾. No fill
+  // until it is on (its sheet or menu is open); hover adds a light fill.
   // shrink: the button may get narrower than its content, and sub is cut with "…".
   button(t, id, label, o = {}) {
     return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).cursor_pointer()
       .when(o.shrink, (el) => el.min_w(0).flex_shrink_1()).when(!o.shrink, (el) => el.flex_none())
-      .border(1).border_color(o.on ? t.dim : t.input ?? t.border).bg(o.on ? t.selected ?? t.raised : t.raised ?? t.surface)
-      .text_size(12).font_weight(500).text_color(t.foreground)
-      .hover((x) => x.border_color(t.dim))
+      .border(1).border_color(o.on ? t.dim : t.input ?? t.border).bg(o.on ? t.selected ?? t.raised : CLEAR)
+      .text_size(TYPE.control).font_weight(500).text_color(t.foreground)
+      .hover((x) => (o.on ? x.border_color(t.dim) : x.border_color(t.dim).bg(t.hover)))
       .when(Boolean(o.tip), (el) => el.tooltip(o.tip))
       .when(Boolean(o.click), (el) => el.on_click(o.click))
       .when(Boolean(o.icon), (el) => el.child(svg(ICON(o.icon)).size(13).flex_none().text_color(t.muted)))
       .when(label != null, (el) => el.child(div().flex_none().child(label)))
-      .when(Boolean(o.sub), (el) => el.child(div().min_w(0).truncate().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.muted).child(o.sub)))
+      .when(Boolean(o.sub), (el) => el.child(div().min_w(0).truncate().font_family(MONO).font_weight(400).text_size(TYPE.mono).text_color(t.muted).child(o.sub)))
       .when(o.count != null, (el) => el.child(this.count(t, o.count)))
-      .when(Boolean(o.chev), (el) => el.child(div().flex_none().text_color(t.dim).child(o.chev)));
+      .when(Boolean(o.chev), (el) => el.child(div().flex_none().text_color(t.muted).child(o.chev)));
   }
 
-  // A plain icon action with a hover background; bordered: a thin border and no fill (Changes).
-  ghost(t, id, kids, tip, click, bordered) {
-    return h_flex().id(id).h(24).min_w(24).px(bordered ? 6 : 0).gap(5).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
-      .text_size(13).text_color(t.muted)
-      .when(bordered, (el) => el.border(1).border_color(t.input ?? t.border))
+  // A plain icon action (⤢, ✕) with a hover background.
+  ghost(t, id, kids, tip, click) {
+    return h_flex().id(id).h(24).min_w(24).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
+      .text_size(TYPE.glyph).text_color(t.muted)
       .hover((x) => x.bg(t.hover).text_color(t.foreground))
       .tooltip(tip).on_click(click).children(kids);
   }
@@ -546,14 +546,14 @@ export default class WorkGraph extends View {
   }
 
   hint(t, text, icon) {
-    return h_flex().flex_none().gap(4).items_center().text_size(11).text_color(t.muted)
+    return h_flex().flex_none().gap(4).items_center().text_size(TYPE.label).text_color(t.muted)
       .when(Boolean(icon), (el) => el.child(svg(ICON(icon)).size(11).flex_none()))
       .child(text);
   }
 
   count(t, n) {
     return div().h(16).min_w(18).px(5).flex_none().flex().items_center().justify_center().rounded(8)
-      .bg(t.selected ?? t.hover).font_family(MONO).font_weight(600).text_size(10.5).text_color(t.muted).child(String(n));
+      .bg(t.selected ?? t.hover).font_family(MONO).font_weight(600).text_size(TYPE.id).text_color(t.muted).child(String(n));
   }
 
   // One view out of a few: a sunken track with the picked option raised. options: [{ id, label,
@@ -563,7 +563,7 @@ export default class WorkGraph extends View {
       .border(1).border_color(t.input ?? t.border).bg(t.canvas ?? t.background)
       .children(options.map((o) => {
         const on = o.id === picked;
-        return div().id(`${id}:${o.id}`).h(18).px(8).flex().flex_none().items_center().rounded(5).text_size(12).font_weight(500)
+        return div().id(`${id}:${o.id}`).h(18).px(8).flex().flex_none().items_center().rounded(5).text_size(TYPE.control).font_weight(500)
           .border(1).border_color(on ? t.input ?? t.border : CLEAR).bg(on ? t.selected ?? t.raised : CLEAR)
           .text_color(on ? t.foreground : t.muted)
           .when(Boolean(o.off), (el) => el.text_color(t.dim).opacity(0.55).line_through().tooltip(o.off))
@@ -574,14 +574,15 @@ export default class WorkGraph extends View {
       }));
   }
 
-  // On or off: a pill with a checkbox; on is filled with a tick, off is an outline with dim text.
+  // On or off: a pill with a checkbox; on is filled with a tick, off is an outline with an empty
+  // box and secondary (not dim) text, so it does not read as disabled.
   toggle(t, id, label, on, flip, tip) {
-    const box = div().w(12).h(12).flex_none().rounded(3).border(1).border_color(on ? t.foreground : t.dim).bg(on ? t.foreground : CLEAR)
+    const box = div().w(12).h(12).flex_none().rounded(3).border(1).border_color(on ? t.foreground : t.muted).bg(on ? t.foreground : CLEAR)
       .flex().items_center().justify_center()
       .when(on, (el) => el.child(svg(ICON("check")).size(10).text_color(t.background)));
     return h_flex().id(id).h(24).pl(7).pr(9).gap(5).flex_none().items_center().rounded(12).cursor_pointer()
       .border(1).border_color(on ? t.dim : t.input ?? t.border).bg(on ? t.selected ?? t.hover : CLEAR)
-      .text_size(12).font_weight(500).text_color(on ? t.foreground : t.dim)
+      .text_size(TYPE.control).font_weight(500).text_color(on ? t.foreground : t.muted)
       .hover((x) => x.border_color(t.muted).text_color(t.foreground))
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .on_click((_e, cx) => { flip(); cx.notify(); })
@@ -611,12 +612,12 @@ export default class WorkGraph extends View {
   }
 
   pill(t, st) {
-    const [text, c] = { ok: ["PASS", OK], fail: ["FAIL", RED], run: ["running", RUN], gate: ["gate", RUN], deny: ["refused", "#8d929c"] }[st] ?? [st, t.dim];
-    return div().flex_none().px(5).h(16).rounded(4).flex().items_center().bg(tint(c, "22")).font_family(MONO).font_weight(600).text_size(10).text_color(c).child(text);
+    const [text, c] = { ok: ["PASS", OK], fail: ["FAIL", RED], run: ["running", RUN], gate: ["gate", RUN], deny: ["refused", MUTED] }[st] ?? [st, t.muted];
+    return div().flex_none().px(5).h(16).rounded(4).flex().items_center().bg(tint(c, "22")).font_family(MONO).font_weight(600).text_size(TYPE.id).text_color(c).child(text);
   }
 
   nums(t, add, del) {
-    return h_flex().flex_none().gap(4).font_family(MONO).text_size(10.5)
+    return h_flex().flex_none().gap(4).font_family(MONO).text_size(TYPE.id)
       .when(add > 0 || !del, (el) => el.child(div().text_color(OK).child(`+${add}`)))
       .when(del > 0, (el) => el.child(div().text_color(RED).child(`−${del}`)));
   }
@@ -630,7 +631,7 @@ export default class WorkGraph extends View {
     const m = this.m;
     if (a.k === "A" && a.sub) {
       const g = m.agents[a.sub], kids = m.actions.filter((x) => x.a === a.sub), fails = kids.filter((x) => x.st === "fail").length;
-      return h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${kids.length}${g?.end && g?.start ? ` · ${dur(g.end - g.start)}` : ""}`))
+      return h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(TYPE.id).text_color(t.muted).child(`${kids.length}${g?.end && g?.start ? ` · ${dur(g.end - g.start)}` : ""}`))
         .when(g?.status === "run", (el) => el.child(this.pill(t, "run"))).when(fails > 0, (el) => el.child(this.pill(t, "fail")));
     }
     if (a.st === "run" || a.st === "gate" || a.st === "deny") return this.pill(t, a.st);
@@ -645,10 +646,10 @@ export default class WorkGraph extends View {
       const open = !this.fold.subs || this.subX.has(a.sub) || this.f === a.sub;
       return h_flex().id(`nm-${key}`).flex_1().min_w(0).gap(5).items_center().tooltip(m.agents[a.sub]?.desc ?? a.t)
         .child(this.letter(t, a.sub, 11.5)).child(div().flex_1().min_w(0).truncate().child(m.agents[a.sub]?.desc ?? a.t))
-        .when(this.fold.subs, (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child(open ? "▾" : "▸")));
+        .when(this.fold.subs, (el) => el.child(div().flex_none().text_size(TYPE.micro).text_color(t.dim).child(open ? "▾" : "▸")));
     }
     const full = a.path ? this.rel(a.path) : a.t;
-    return div().id(`nm-${key}`).flex_1().min_w(0).truncate().tooltip(full).when(a.k === "$", (el) => el.font_family(MONO).text_size(11.5)).child(a.k === "$" ? a.t : label(a));
+    return div().id(`nm-${key}`).flex_1().min_w(0).truncate().tooltip(full).when(a.k === "$", (el) => el.font_family(MONO).text_size(TYPE.mono)).child(a.k === "$" ? a.t : label(a));
   }
 
   marker(t, r) {
@@ -669,49 +670,49 @@ export default class WorkGraph extends View {
       return row.bg(tint(r.back ? RED : s.color, r.back ? "1f" : "1c")).hover((x) => x.bg(tint(r.back ? RED : s.color, "33")))
         .child(h_flex().absolute().left(gw).right(0).top(0).h(r.h).pl(6).pr(14).gap(7).items_center().text_color(CLEAR).hover((x) => x.text_color(t.muted))
           .child(this.badge(s, 16))
-          .child(div().id(`hd-${r.y}`).flex_1().min_w(0).truncate().text_size(12).font_weight(600).text_color(r.back ? "#f0a0a3" : s.id === "0" ? t.muted : s.color).tooltip(`${r.text}\n${tip}`).child(r.text))
+          .child(div().id(`hd-${r.y}`).flex_1().min_w(0).truncate().text_size(TYPE.body).font_weight(600).text_color(r.back ? FAIL_TEXT : s.id === "0" ? t.muted : ink(s.color)).tooltip(`${r.text}\n${tip}`).child(r.text))
           .child(svg(ICON("filter")).size(11).flex_none())
           .child(this.rightCol(this.letter(t, r.session, 11.5))));
     }
     const bg = tint((r.step ?? r.a?.step)?.color ?? t.dim, "0f");
     if (r.type === "join") {
       return row.bg(bg).child(div().absolute().left(r.x - 3.5).top(r.h / 2 - 3.5).w(7).h(7).rounded(7).bg(t.background).border(1.5).border_color(t.muted))
-        .child(h_flex().absolute().left(gw + 6).right(4).top(0).h(r.h).gap(4).items_center().text_size(11).text_color(t.dim)
+        .child(h_flex().absolute().left(gw + 6).right(4).top(0).h(r.h).gap(4).items_center().text_size(TYPE.label).text_color(t.muted)
           .child("↩").children(r.subs.flatMap((l, i) => [i ? div().child("and") : null, this.letter(t, l, 11)].filter(Boolean))).child(div().child("returned")));
     }
     const a = r.a, g = m.agents[a.a], sub = g?.kind === "sub";
     const isLast = r.type === "ev" && m.last[a.a] === a && (g?.live || a.st === "run");
     const ring = isLast ? div().absolute().left(r.x - 8).top(r.h / 2 - 8).w(16).h(16).rounded(16).border(2).border_color(a.st === "run" ? RUN : sub ? g.color : a.step.color).loop("opacity", { from: 0.3, to: 1, period: 1300 }) : null;
-    const line = h_flex().absolute().left(gw + (sub ? 8 : 0)).right(0).top(0).h(r.h).pl(6).pr(14).gap(6).items_center().text_size(12)
-      .child(div().w(34).flex_none().font_family(MONO).font_weight(600).text_size(10.5).text_color(g?.color ?? t.muted).when(r.type === "reads", (el) => el.opacity(0.6)).child(a.lid));
+    const line = h_flex().absolute().left(gw + (sub ? 8 : 0)).right(0).top(0).h(r.h).pl(6).pr(14).gap(6).items_center().text_size(TYPE.body)
+      .child(div().w(34).flex_none().font_family(MONO).font_weight(600).text_size(TYPE.id).text_color(ink(g?.color) ?? t.muted).when(r.type === "reads", (el) => el.opacity(0.6)).child(a.lid));
     if (r.type === "reads") {
       return row.bg(bg).child(this.marker(t, r)).child(line
-        .child(div().id(`nm-r${a.seq}`).flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(r.list.map((x) => this.rel(x.path || x.t)).join("\n"))
+        .child(div().id(`nm-r${a.seq}`).flex_1().min_w(0).truncate().text_size(TYPE.body).text_color(t.muted).tooltip(r.list.map((x) => this.rel(x.path || x.t)).join("\n"))
           .child(`read ${r.list.length} file${r.list.length > 1 ? "s" : ""}`))
         .child(this.rightCol(div())));
     }
     if (r.type === "checks") {
       const fails = r.list.filter((x) => x.st === "fail").length, open = this.chkX.has(a.seq), running = r.list.some((x) => x.st === "run");
       return row.bg(bg).hover((x) => x.bg(tint(a.step?.color ?? t.dim, "24"))).child(this.marker(t, r)).child(line
-        .child(div().w(38).flex_none().text_size(11).text_color(t.dim).child("ran"))
+        .child(div().w(38).flex_none().text_size(TYPE.label).text_color(t.muted).child("ran"))
         .child(h_flex().id(`nm-c${a.seq}`).flex_1().min_w(0).gap(5).items_center().tooltip(r.list.map((x) => `${x.lid}  ${x.t}`).join("\n"))
-          .child(div().truncate().child(`${r.list.length} checks`)).child(div().text_size(10).text_color(t.dim).child(open ? "▾" : "▸")))
-        .child(this.rightCol(running ? this.pill(t, "run") : fails ? h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${r.list.length - fails} ok`)).child(this.pill(t, "fail")) : this.pill(t, "ok")))
+          .child(div().truncate().child(`${r.list.length} checks`)).child(div().text_size(TYPE.micro).text_color(t.dim).child(open ? "▾" : "▸")))
+        .child(this.rightCol(running ? this.pill(t, "run") : fails ? h_flex().gap(4).items_center().child(div().font_family(MONO).text_size(TYPE.id).text_color(t.muted).child(`${r.list.length - fails} ok`)).child(this.pill(t, "fail")) : this.pill(t, "ok")))
       );
     }
     const sel = this.sheet?.seq === a.seq;
     return row.bg(sel ? t.selected ?? t.hover : bg).when(!sel, (el) => el.hover((x) => x.bg(tint(a.step.color, "24")))).when(Boolean(ring), (el) => el.child(ring)).child(this.marker(t, r))
       .child(line.text_color(CLEAR).hover((x) => x.text_color(t.muted))
-      .child(div().w(38).flex_none().text_size(11).text_color(t.dim).child(VERB[a.k] ?? a.k))
+      .child(div().w(38).flex_none().text_size(TYPE.label).text_color(t.muted).child(VERB[a.k] ?? a.k))
       .child(div().flex_1().min_w(0).flex().text_color(a.step.id === "0" ? t.muted : t.foreground).child(this.rowName(t, a, a.seq)))
       .child(this.rightCol(this.rowRight(t, a)))
-      .child(div().w(10).flex_none().text_size(12).child(sel ? "" : "›")));
+      .child(div().w(10).flex_none().text_size(TYPE.body).child(sel ? "" : "›")));
   }
 
   routeLog(t, now) {
     const { rows, width } = this.route;
     const gw = Math.max(40, width);
-    if (!rows.length) return v_flex().flex_1().p(16).text_size(12).text_color(t.dim).child(this.f ? `Nothing from ${this.f} yet.` : "No actions yet.");
+    if (!rows.length) return v_flex().flex_1().p(16).text_size(TYPE.body).text_color(t.muted).child(this.f ? `Nothing from ${this.f} yet.` : "No actions yet.");
     const list = v_virtual_list("route", rows.length, rows.map((r) => r.h), (i) => rows[i].type === "ev" || rows[i].type === "checks" ? `${rows[i].type === "ev" ? "a" : "checks"}:${rows[i].a.seq}` : `${rows[i].type}:${i}:${rows[i].step?.id ?? ""}`,
       (range) => rows.slice(range.start, range.end).map((r) => this.routeRow(t, r, gw, now)))
       .track_scroll(this.scroll).size_full()
@@ -831,18 +832,18 @@ export default class WorkGraph extends View {
       const s = r.step;
       return h_flex().w_full().h(DROW.title).px(10).gap(7).items_center().border_b(1).border_color(t.border).when(Boolean(s), (el) => el.bg(tint(s.color, "1c")))
         .when(Boolean(s), (el) => el.child(this.badge(s, 16)))
-        .child(div().flex_none().font_family(MONO).font_weight(600).text_size(12).text_color(r.st === "fail" ? RED : r.color ?? t.foreground).child(r.text))
-        .when(Boolean(r.verb), (el) => el.child(div().flex_none().text_size(11.5).font_weight(600).text_color(t.foreground).child(r.verb)))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).font_weight(s ? 600 : 400).text_color(s && s.id !== "0" ? s.color : t.dim).child(r.sub));
+        .child(div().flex_none().font_family(MONO).font_weight(600).text_size(TYPE.body).text_color(r.st === "fail" ? RED : ink(r.color) ?? t.foreground).child(r.text))
+        .when(Boolean(r.verb), (el) => el.child(div().flex_none().text_size(TYPE.label).font_weight(600).text_color(t.foreground).child(r.verb)))
+        .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).font_weight(s ? 600 : 400).text_color(s && s.id !== "0" ? ink(s.color) : t.muted).child(r.sub));
     }
-    if (r.type === "hunk") return div().w_full().h(DROW.hunk).px(10).flex().items_center().bg(tint(t.hover, "66")).font_family(MONO).text_size(10.5).text_color(t.dim).child(r.text);
-    if (r.type === "empty") return div().h(DROW.empty).px(10).flex().items_center().text_size(12).text_color(t.dim).child(r.text);
+    if (r.type === "hunk") return div().w_full().h(DROW.hunk).px(10).flex().items_center().bg(tint(t.hover, "66")).font_family(MONO).text_size(TYPE.id).text_color(t.muted).child(r.text);
+    if (r.type === "empty") return div().h(DROW.empty).px(10).flex().items_center().text_size(TYPE.body).text_color(t.muted).child(r.text);
     const c = r.s === "+" ? OK : r.s === "-" ? RED : null;
-    return h_flex().h(DROW.line).w_full().font_family("JetBrains Mono NL").text_size(11.5).when(Boolean(c), (el) => el.bg(c + "1c"))
-      .child(div().w(nw).flex_none().text_right().pr(6).text_color(t.dim).text_size(10.5).child(r.o))
-      .child(div().w(nw).flex_none().text_right().pr(6).text_color(t.dim).text_size(10.5).child(r.n))
+    return h_flex().h(DROW.line).w_full().font_family("JetBrains Mono NL").text_size(TYPE.diff).when(Boolean(c), (el) => el.bg(c + LINE_BG))
+      .child(div().w(nw).flex_none().text_right().pr(6).text_color(t.dim).text_size(TYPE.micro).child(r.o))
+      .child(div().w(nw).flex_none().text_right().pr(6).text_color(t.dim).text_size(TYPE.micro).child(r.n))
       .child(div().w(14).flex_none().text_color(c ?? t.dim).child(r.s === "+" ? "+" : r.s === "-" ? "−" : ""))
-      .child(div().flex_1().whitespace_nowrap().pr(8).text_color(r.note ? t.dim : r.out && /FAIL|error/i.test(r.text) ? "#f0787c" : t.foreground).child(r.text || " "));
+      .child(div().flex_1().whitespace_nowrap().pr(8).text_color(r.note ? t.dim : r.out && /FAIL|error/i.test(r.text) ? FAIL_TEXT : t.foreground).child(r.text || " "));
   }
 
   // ---- sheets: action, file (Git, This edit, All agent edits) and Changes
@@ -912,7 +913,7 @@ export default class WorkGraph extends View {
   baseChip(t, root) {
     const repo = (this.m.d.git ?? []).find((r) => r.root === root);
     const ref = this.baseFor(root) ?? repo?.baseRef ?? "HEAD";
-    return this.button(t, `base-${root}`, div().font_family(MONO).font_weight(400).text_size(11.5).child(ref), { icon: "branch", chev: "▾", on: this.baseMenu,
+    return this.button(t, `base-${root}`, div().font_family(MONO).font_weight(400).text_size(TYPE.mono).child(ref), { icon: "branch", chev: "▾", on: this.baseMenu,
       tip: "Branch to compare with. Saved for this repo.",
       click: (_e, cx) => { this.baseMenu = !this.baseMenu; if (this.baseMenu) { this.baseRemote = ref.startsWith("origin/") ? "origin" : "local"; this.loadBranches(root, cx); } cx.notify(); } });
   }
@@ -931,27 +932,27 @@ export default class WorkGraph extends View {
     };
     return v_flex().mx(10).mb(6).p(6).rounded(8).border(1).border_color(t.border).bg(t.background).flex_none()
       .child(h_flex().gap(6).items_center().pb(4)
-        .child(div().flex_1().px(2).text_size(10.5).text_color(t.dim).child(`Compare ${root.split("/").pop()} with`))
+        .child(div().flex_1().px(2).text_size(TYPE.micro).text_color(t.muted).child(`Compare ${root.split("/").pop()} with`))
         .child(this.seg(t, "base", [{ id: "local", label: "Local" }, { id: "origin", label: "Origin" }], origin ? "origin" : "local", (v) => { this.baseRemote = v; })))
-      .when(!b || b.loading, (el) => el.child(div().p(6).text_size(11.5).text_color(t.dim).child("Reading branches…")))
-      .when(Boolean(b?.error), (el) => el.child(div().p(6).text_size(11.5).text_color(RED).child(b.error)))
-      .when(Boolean(b) && !b.loading && !list.length, (el) => el.child(div().p(6).text_size(11.5).text_color(t.dim).child(origin ? "No origin branches." : "No local branches.")))
+      .when(!b || b.loading, (el) => el.child(div().p(6).text_size(TYPE.body).text_color(t.muted).child("Reading branches…")))
+      .when(Boolean(b?.error), (el) => el.child(div().p(6).text_size(TYPE.body).text_color(RED).child(b.error)))
+      .when(Boolean(b) && !b.loading && !list.length, (el) => el.child(div().p(6).text_size(TYPE.body).text_color(t.muted).child(origin ? "No origin branches." : "No local branches.")))
       .child(v_flex().id("base-list").max_h(180).overflow_y_scrollbar().children(list.map((ref) => h_flex().id(`bl-${ref}`).h(24).px(6).gap(8).items_center().rounded(5).cursor_pointer()
         .hover((x) => x.bg(t.hover)).on_click(pick(ref))
-        .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11.5).text_color(t.foreground).child(ref))
-        .when(ref === b?.default || ref === `origin/${b?.default}`, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("default")))
-        .when(ref === cur, (el) => el.child(div().text_size(11).text_color(t.foreground).child("✓"))))))
-      .child(div().pt(5).mt(4).border_t(1).border_color(t.border).px(2).text_size(10.5).text_color(t.dim).child("Changes since the merge-base of HEAD and this branch. Uncommitted files are always included."));
+        .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.mono).text_color(t.foreground).child(ref))
+        .when(ref === b?.default || ref === `origin/${b?.default}`, (el) => el.child(div().text_size(TYPE.micro).text_color(t.muted).child("default")))
+        .when(ref === cur, (el) => el.child(div().text_size(TYPE.label).text_color(t.foreground).child("✓"))))))
+      .child(div().pt(5).mt(4).border_t(1).border_color(t.border).px(2).text_size(TYPE.micro).text_color(t.muted).child("Changes since the merge-base of HEAD and this branch. Uncommitted files are always included."));
   }
 
   note(t, text) {
-    return div().mx(10).mt(8).px(10).py(7).rounded(7).text_size(11.5).bg(tint(RUN, "22")).text_color("#ecd9a6").flex_none().child(text);
+    return div().mx(10).mt(8).px(10).py(7).rounded(7).text_size(TYPE.body).bg(ATTN_BG).text_color(ATTN).flex_none().child(text);
   }
 
   sheetMeta(t, a) {
     return h_flex().gap(6).items_center()
       .child(this.letter(t, a.a, 11.5))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`${VERB[a.k] ?? a.k} · ${a.s === "0" ? "no step" : `step ${a.s}`} · ${a.st === "run" ? "running" : a.st === "fail" ? "failed" : "done"}`))
+      .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.muted).child(`${VERB[a.k] ?? a.k} · ${a.s === "0" ? "no step" : `step ${a.s}`} · ${a.st === "run" ? "running" : a.st === "fail" ? "failed" : "done"}`))
       .when(a.s !== "0", (el) => el.child(this.button(t, `only-${a.s}`, `Only step ${a.s}`, { icon: "filter", tip: "Show only this step in the log",
         click: (_e, cx) => { this.closeSheet(); this.step = a.s; this.rebuild(); cx.notify(); } })));
   }
@@ -962,8 +963,8 @@ export default class WorkGraph extends View {
 
   diffBody(t) {
     const d = this.diff;
-    if (!d || d.loading || !d.view) return div().p(16).text_size(12).text_color(t.dim).child("Reading the diff…");
-    if (d.error) return v_flex().p(16).gap(6).child(div().text_size(13).font_weight(600).child("Could not read the diff")).child(div().text_size(12).text_color(t.dim).child(d.error));
+    if (!d || d.loading || !d.view) return div().p(16).text_size(TYPE.body).text_color(t.muted).child("Reading the diff…");
+    if (d.error) return v_flex().p(16).gap(6).child(div().text_size(TYPE.title).font_weight(600).child("Could not read the diff")).child(div().text_size(TYPE.body).text_color(t.muted).child(d.error));
     const { rows, digits } = d.view;
     const nw = 12 + digits * 7.5;
     const longest = rows.reduce((n, r) => Math.max(n, r.type === "line" ? r.text.length : 0), 0);
@@ -991,28 +992,28 @@ export default class WorkGraph extends View {
       const rel = this.rel(p), dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
       const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
         .child(h_flex().gap(8).items_center()
-          .child(a ? div().flex_none().font_family(MONO).font_weight(600).text_size(11.5).text_color(m.agents[a.a]?.color ?? t.muted).child(a.lid)
+          .child(a ? div().flex_none().font_family(MONO).font_weight(600).text_size(TYPE.mono).text_color(ink(m.agents[a.a]?.color) ?? t.muted).child(a.lid)
             : this.button(t, "sheet-back", "‹ Changes", { tip: "Back to the changed files", click: (_e, cx) => { this.sheet = { kind: "changes" }; this.diff = null; this.baseMenu = false; cx.notify(); } }))
           .child(h_flex().id("sheet-path").flex_1().min_w(0).gap(6).items_center().tooltip(rel)
-            .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(11).text_color(t.muted).child(gf.st)))
-            .child(div().flex_none().font_family(MONO).font_weight(600).text_size(12.5).text_color(t.foreground).child(rel.split("/").pop()))
-            .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.dim).child(dir)))
+            .when(Boolean(gf), (el) => el.child(div().flex_none().font_family(MONO).font_weight(700).text_size(TYPE.label).text_color(t.muted).child(gf.st)))
+            .child(div().flex_none().font_family(MONO).font_weight(600).text_size(TYPE.monoStrong).text_color(t.foreground).child(rel.split("/").pop()))
+            .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(TYPE.label).text_color(t.muted).child(dir)))
           .when(Boolean(d?.view) && (d.add || d.del), (el) => el.child(this.nums(t, d.add, d.del)))
           .child(this.closeBtn(t)))
         .when(Boolean(a), (el) => el.child(this.sheetMeta(t, a)))
         .child(h_flex().gap(6).items_center().flex_wrap().child(seg)
-          .when(sh.src === "git", (el) => el.child(div().text_size(11).text_color(t.dim).child("since")).child(this.baseChip(t, root)))
-          .when(Boolean(sh.ignored), (el) => el.child(div().text_size(11).text_color("#f5d36b").child("This file is not tracked by git"))));
+          .when(sh.src === "git", (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
+          .when(Boolean(sh.ignored), (el) => el.child(div().text_size(TYPE.label).text_color(ATTN).child("This file is not tracked by git"))));
       const banner = !sh.ignored && sh.src === "git" && d?.git === "untracked" ? this.note(t, "Untracked file: git has no older copy of it, so every line shows as added. It is not committed and not staged.") : null;
       return box.child(head).when(this.baseMenu && sh.src === "git", (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
         .when(Boolean(banner), (el) => el.child(banner)).child(this.diffBody(t));
     }
-    if (!a) return box.child(div().p(16).text_size(12).text_color(t.dim).child("This action is gone."));
+    if (!a) return box.child(div().p(16).text_size(TYPE.body).text_color(t.muted).child("This action is gone."));
     const what = a.k === "A" && a.sub ? m.agents[a.sub]?.desc ?? a.t : a.path ? this.rel(a.path) : a.t;
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
       .child(h_flex().gap(8).items_center()
-        .child(div().flex_none().font_family(MONO).font_weight(600).text_size(11.5).text_color(m.agents[a.a]?.color ?? t.muted).child(a.lid))
-        .child(div().id("sheet-what").flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).when(a.k === "$", (el) => el.font_family(MONO).text_size(11.5)).tooltip(what).child(what))
+        .child(div().flex_none().font_family(MONO).font_weight(600).text_size(TYPE.mono).text_color(ink(m.agents[a.a]?.color) ?? t.muted).child(a.lid))
+        .child(div().id("sheet-what").flex_1().min_w(0).truncate().text_size(TYPE.title).text_color(t.foreground).when(a.k === "$", (el) => el.font_family(MONO).text_size(TYPE.mono)).tooltip(what).child(what))
         .when(a.k === "$", (el) => el.child(this.pill(t, a.st === "fail" ? "fail" : a.st === "run" ? "run" : "ok")))
         .child(this.closeBtn(t)))
       .child(this.sheetMeta(t, a));
@@ -1021,13 +1022,13 @@ export default class WorkGraph extends View {
       return box.child(head).child(v_flex().id("sheet-kids").flex_1().min_h(0).overflow_y_scrollbar().py(4).children(kids.map((x) =>
         h_flex().id(`kid-${x.seq}`).h(26).px(10).gap(6).items_center().cursor_pointer().hover((el) => el.bg(t.hover))
           .on_click((_e, cx) => { this.sheetFor(x, cx); cx.notify(); })
-          .child(div().w(34).flex_none().font_family(MONO).font_weight(600).text_size(10.5).text_color(m.agents[x.a]?.color ?? t.muted).child(x.lid))
-          .child(div().w(38).flex_none().text_size(11).text_color(t.dim).child(VERB[x.k] ?? x.k))
-          .child(div().flex_1().min_w(0).truncate().text_size(12).when(x.k === "$", (el) => el.font_family(MONO).text_size(11.5)).child(x.k === "$" ? x.t : label(x)))
+          .child(div().w(34).flex_none().font_family(MONO).font_weight(600).text_size(TYPE.id).text_color(ink(m.agents[x.a]?.color) ?? t.muted).child(x.lid))
+          .child(div().w(38).flex_none().text_size(TYPE.label).text_color(t.muted).child(VERB[x.k] ?? x.k))
+          .child(div().flex_1().min_w(0).truncate().text_size(TYPE.body).when(x.k === "$", (el) => el.font_family(MONO).text_size(TYPE.mono)).child(x.k === "$" ? x.t : label(x)))
           .child(this.rightCol(this.rowRight(t, x))))));
     }
     if (a.k === "$" || a.k === "O") return box.child(head).child(this.diffBody(t));
-    return box.child(head).child(div().p(16).text_size(12).text_color(t.dim).child(a.k === "R" || a.k === "?" ? "A read changes nothing." : "No details for this action."));
+    return box.child(head).child(div().p(16).text_size(TYPE.body).text_color(t.muted).child(a.k === "R" || a.k === "?" ? "A read changes nothing." : "No details for this action."));
   }
 
   changesView(t, box) {
@@ -1048,27 +1049,27 @@ export default class WorkGraph extends View {
       const rel = this.rel(p), repo = repos.length > 1 ? this.repoOf(p)?.root.split("/").pop() : null;
       return h_flex().id(`cf-${p}`).h(38).px(10).gap(8).items_center().cursor_pointer().border_b(1).border_color(t.border).hover((x) => x.bg(t.hover))
         .on_click((_e, cx) => { this.fileSheet(p, cx); cx.notify(); })
-        .child(div().w(12).flex_none().font_family(MONO).font_weight(700).text_size(11).text_color(t.muted).child(gf?.st ?? ""))
+        .child(div().w(12).flex_none().font_family(MONO).font_weight(700).text_size(TYPE.label).text_color(t.muted).child(gf?.st ?? ""))
         .child(v_flex().id(`cfn-${p}`).flex_1().min_w(0).tooltip(repo ? `${repo}: ${rel}` : rel)
-          .child(div().truncate().font_family(MONO).text_size(12).text_color(t.foreground).child(rel.split("/").pop()))
-          .child(div().truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${repo ? `${repo}: ` : ""}${rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "."}`)))
+          .child(div().truncate().font_family(MONO).text_size(TYPE.body).text_color(t.foreground).child(rel.split("/").pop()))
+          .child(div().truncate().font_family(MONO).text_size(TYPE.id).text_color(t.muted).child(`${repo ? `${repo}: ` : ""}${rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "."}`)))
         .when(f.acts.some((a) => a.st === "run"), (el) => el.child(this.pill(t, "run")))
-        .child(h_flex().flex_none().gap(4).when(!who.length, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("no agent"))).children(who.map((k) => this.letter(t, k, 11))))
+        .child(h_flex().flex_none().gap(4).when(!who.length, (el) => el.child(div().text_size(TYPE.micro).text_color(t.muted).child("no agent"))).children(who.map((k) => this.letter(t, k, 11))))
         .child(this.nums(t, add, del))
-        .child(div().flex_none().text_size(12).text_color(t.dim).child("›"));
+        .child(div().flex_none().text_size(TYPE.body).text_color(t.muted).child("›"));
     };
     const root = repos[0]?.root;
     const head = v_flex().px(10).pt(8).pb(6).gap(6).border_b(1).border_color(t.border).flex_none()
-      .child(h_flex().gap(8).items_center().child(div().flex_1().text_size(13).font_weight(600).text_color(t.foreground).child("Changes")).child(this.closeBtn(t)))
+      .child(h_flex().gap(8).items_center().child(div().flex_1().text_size(TYPE.title).font_weight(600).text_color(t.foreground).child("Changes")).child(this.closeBtn(t)))
       .child(h_flex().gap(6).items_center().flex_wrap()
         .child(this.seg(t, "scope", [{ id: "git", label: `Git changes ${gitList.length}` }, { id: "all", label: "All files" }], git ? "git" : "all",
           (v) => { this.setScope(v); this.baseMenu = false; }))
-        .when(git && Boolean(root), (el) => el.child(div().text_size(11).text_color(t.dim).child("since")).child(this.baseChip(t, root)))
-        .when(!git, (el) => el.child(div().text_size(11).text_color(t.dim).child(this.step || this.f ? "files of the filter, plus git" : "git plus every file an agent wrote"))));
+        .when(git && Boolean(root), (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child("since")).child(this.baseChip(t, root)))
+        .when(!git, (el) => el.child(div().text_size(TYPE.label).text_color(t.muted).child(this.step || this.f ? "files of the filter, plus git" : "git plus every file an agent wrote"))));
     const empty = !repos.length ? "The session folder is not a git repo." : "No changed files.";
     return box.child(head).when(this.baseMenu && git && Boolean(root), (el) => el.child(div().pt(6).child(this.baseMenuView(t, root))))
       .child(v_flex().id("changes-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!paths.length, (el) => el.child(div().p(16).text_size(12).text_color(t.dim).child(empty)))
+        .when(!paths.length, (el) => el.child(div().p(16).text_size(TYPE.body).text_color(t.muted).child(empty)))
         .children(paths.slice(0, 300).map(row)));
   }
 
@@ -1084,12 +1085,13 @@ export default class WorkGraph extends View {
     else if (d?.state === "no-transcript") [title, body] = ["No transcript yet", "The session has not written its transcript."];
     else if (d?.state === "no-plan") [title, body] = ["No plan in this session", "Work with more than 2 steps needs a plan: /plan in Claude Code, or /opsx:propose in a repo with openspec. Edits wait for a step line when the gate hook is on."];
     return v_flex().id("notice").p(16).gap(6)
-      .child(div().text_size(14).font_weight(600).text_color(t.foreground).child(title))
-      .when(Boolean(body), (el) => el.child(div().text_size(12).text_color(t.dim).child(body)));
+      .child(div().text_size(TYPE.title).font_weight(600).text_color(t.foreground).child(title))
+      .when(Boolean(body), (el) => el.child(div().text_size(TYPE.body).text_color(t.muted).child(body)));
   }
 
   render() {
     const t = theme();
+    setTone(t);
     if (this.feed.moved()) this.wake?.();
     const wide = this.isWide();
     const now = Date.now();
@@ -1105,7 +1107,7 @@ export default class WorkGraph extends View {
     if (wide) {
       root.child(this.titleBar(t));
       const ins = this.sheet ? this.sheetView(t)
-        : v_flex().size_full().p(24).gap(10).bg(t.surface ?? t.background).text_size(12).text_color(t.dim)
+        : v_flex().size_full().p(24).gap(10).bg(t.surface ?? t.background).text_size(TYPE.body).text_color(t.muted)
           .child(div().child("Click an action in the log or on a lane to see its diff or its output here."))
           .child(div().child("The Changes button (the file icon with a count) lists the changed files."))
           .child(div().child("\"Plan\" in the title bar opens the plan."));
