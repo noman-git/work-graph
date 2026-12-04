@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -270,16 +269,4 @@ func latestPlan(transcript string) string {
 		}
 	}
 	return ""
-}
-
-func planStart(transcript, plan string) int64 {
-	raw, err := os.ReadFile(transcript)
-	if err != nil {
-		return 0
-	}
-	i := bytes.Index(raw, []byte(`"file_path":"`+plan+`"`))
-	if i < 0 {
-		return 0
-	}
-	return int64(bytes.LastIndexByte(raw[:i], '\n') + 1)
 }

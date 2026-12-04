@@ -87,7 +87,7 @@ Icon-only actions (⤢, ✕) are plain glyphs with a hover background. Changes i
   - **Changes:** a "This plan n | Git n" switch (This plan first: edits and writes by every session on the plan and their subagents; a row opens the file on All agent edits), and on Git "since" with the branch button "main ▾" (a "current" tag when the base is the current branch's). Each row has the git letter, the name and folder, the agents' letters (or "no agent"), +/− and ›.
 
 **Wide tab** ("Work Graph", 760 px or wider):
-- **Title bar:** adds a "Lanes | Code" switch, and "⤡ Back to panel" as a button in place of ⤢.
+- **Title bar:** adds a "Lanes | Code" switch, and "⤡ Back to panel" as a button in place of ⤢. When no layout has a visible or hidden Work Graph panel (Herdr's default layout), the button says "Close" and only closes the tab.
 - **Lanes view:**
   - **Lanes**, up to 40% of the height. There are 290 px lane names on the left, each with a badge, the title, and the count and +/−. To the right, one lane per step:
     - chips left to right in time order, with the main session's chips in the step color

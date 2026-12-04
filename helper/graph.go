@@ -378,41 +378,43 @@ func (w *walker) text(t string, at int64) {
 }
 
 func (w *walker) walk(path string, offset int64) {
-	eachLine(path, offset, func(_ int64, line []byte) {
-		var r record
-		if json.Unmarshal(line, &r) != nil || r.Message == nil {
+	eachLine(path, offset, func(_ int64, line []byte) { w.line(line) })
+}
+
+func (w *walker) line(line []byte) {
+	var r record
+	if json.Unmarshal(line, &r) != nil || r.Message == nil {
+		return
+	}
+	ts := millis(r.Timestamp)
+	var at int64
+	if ts != nil {
+		at = *ts
+	}
+	switch r.Type {
+	case "assistant":
+		for _, b := range r.Message.blocks() {
+			switch b.Type {
+			case "text":
+				w.text(b.Text, at)
+			case "tool_use":
+				w.toolUse(b, at)
+			}
+		}
+	case "user":
+		if len(r.Message.Content) == 0 || r.Message.Content[0] != '[' {
 			return
 		}
-		ts := millis(r.Timestamp)
-		var at int64
-		if ts != nil {
-			at = *ts
+		var rs []resultBlock
+		if json.Unmarshal(r.Message.Content, &rs) != nil {
+			return
 		}
-		switch r.Type {
-		case "assistant":
-			for _, b := range r.Message.blocks() {
-				switch b.Type {
-				case "text":
-					w.text(b.Text, at)
-				case "tool_use":
-					w.toolUse(b, at)
-				}
-			}
-		case "user":
-			if len(r.Message.Content) == 0 || r.Message.Content[0] != '[' {
-				return
-			}
-			var rs []resultBlock
-			if json.Unmarshal(r.Message.Content, &rs) != nil {
-				return
-			}
-			for _, b := range rs {
-				if b.Type == "tool_result" {
-					w.toolResult(b, at, r.ToolUseResult)
-				}
+		for _, b := range rs {
+			if b.Type == "tool_result" {
+				w.toolResult(b, at, r.ToolUseResult)
 			}
 		}
-	})
+	}
 }
 
 var (
@@ -639,7 +641,7 @@ func buildGraphOf(path, id, cwd string, bases map[string]string) graphOut {
 		agents[letter] = ag
 		order = append(order, letter)
 		w := &walker{letter: letter, plan: key, step: "0", calls: map[string]*gAction{}, marks: true, cwd: scwd, steps: pf.Steps}
-		w.walk(se.file, se.start)
+		w.walkCached(se.file, se.start)
 		w.settle(pf.Steps)
 		ag.Step = w.step
 		if len(w.actions) > 0 {
@@ -663,7 +665,7 @@ func buildGraphOf(path, id, cwd string, bases map[string]string) graphOut {
 				continue
 			}
 			sw := &walker{letter: sub.Letter, step: sub.Step, calls: map[string]*gAction{}}
-			sw.walk(sub.File, 0)
+			sw.walkCached(sub.File, 0)
 			all = append(all, sw.actions...)
 			if hasMeta && meta.RequestShape == "background" {
 				sub.Status = "run"

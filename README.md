@@ -112,7 +112,8 @@ The mod finds the helper on your PATH, or in `~/.local/bin`, `~/go/bin`, `/opt/h
 a symlink.
 
 Then show the mod in one of these ways:
-- **As a tab:** command palette, "Work Graph".
+- **As a tab:** command palette, "Work Graph". Without a side panel in the layout, its button
+  says "Close".
 - **As a side panel:** add a block to your layout, for example as the last child of the row that
   holds your tabs:
 

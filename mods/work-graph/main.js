@@ -71,6 +71,7 @@ function sidePanel() {
 }
 const WIDE = 760;
 const RT = 96;
+const SWITCH = Symbol("switch");
 
 // The graph of each terminal this view has shown, so a switch back shows it at once.
 class Feed {
@@ -78,6 +79,7 @@ class Feed {
     this.address = null;
     this.asked = null;
     this.byAddr = new Map();
+    this.pending = new Map();
   }
 
   entry(a = this.address) {
@@ -112,27 +114,40 @@ class Feed {
     return this.target() !== this.asked;
   }
 
+  // The shown agent's graph again; a call with the same arguments that is still running is
+  // awaited, not started twice. True when the shown agent's graph changed.
   async tick() {
     const address = this.target();
     if (!address) return false;
     this.asked = address;
+    let args = ["graph", address];
+    // Test hook: ~/.cache/work-graph/test.json {"transcript", "cwd"} shows that transcript in place of the focused terminal.
+    try { const x = JSON.parse(await readTextFile(`${home()}/.cache/work-graph/test.json`)); if (x?.transcript) args = ["graph-file", x.transcript, x.cwd ?? home()]; } catch {}
+    for (const [root, ref] of Object.entries(this.bases?.() ?? {})) args.push("--base", `${root}=${ref}`);
+    const id = JSON.stringify(args);
+    let call = this.pending.get(id);
+    if (!call) {
+      call = this.ask(address, args).finally(() => this.pending.delete(id));
+      this.pending.set(id, call);
+    }
+    return (await call) && address === this.address;
+  }
+
+  // One helper call; its result goes into the entry of its own agent, also when another agent is shown by then.
+  async ask(address, args) {
     const e = this.entry(address);
     try {
-      let args = ["graph", address];
-      // Test hook: ~/.cache/work-graph/test.json {"transcript", "cwd"} shows that transcript in place of the focused terminal.
-      try { const x = JSON.parse(await readTextFile(`${home()}/.cache/work-graph/test.json`)); if (x?.transcript) args = ["graph-file", x.transcript, x.cwd ?? home()]; } catch {}
-      for (const [root, ref] of Object.entries(this.bases?.() ?? {})) args.push("--base", `${root}=${ref}`);
       const data = await helper(args, 10000);
       const key = JSON.stringify({ ...data, now: 0 });
       if (key === e.key && !e.error) return false;
       e.key = key;
       e.data = data;
       e.error = null;
-      return address === this.address;
+      return true;
     } catch (err) {
       const was = e.error;
       e.error = String(err?.message ?? err);
-      return was !== e.error && address === this.address;
+      return was !== e.error;
     }
   }
 }
@@ -208,13 +223,21 @@ export default class WorkGraph extends View {
           const gap = Date.now() - last;
           if (why === "change" && gap < 2000 && await nap(2000 - gap) === "focus" && this.syncAgent()) cx.notify();
           last = Date.now();
-          const changed = await limit(this.feed.tick(), 15000);
+          // A switch to another agent does not wait for this call: it goes on, and its result is kept for its agent.
+          const asked = limit(this.feed.tick(), 15000);
+          let changed, again = false;
+          for (;;) {
+            changed = await Promise.race([asked, new Promise((wake) => { this.wake = () => wake(SWITCH); })]);
+            if (changed !== SWITCH || this.feed.target() !== this.shownAt) break;
+            again = true;
+          }
+          if (changed === SWITCH) { why = "focus"; continue; }
           if (await limit(this.loadPlan(), 5000) || changed) {
             this.rebuild();
             cx.notify();
           }
           // Wait for a change in the shown agent's transcripts or plan, a focus change, or 30 s for git.
-          why = await nap(30000, ...this.watch().map((w) => w.then(() => "change")));
+          why = again ? "again" : await nap(30000, ...this.watch().map((w) => w.then(() => "change")));
         } catch (e) {
           this.feed.entry().error = String(e?.message ?? e);
           cx.notify();
@@ -432,7 +455,9 @@ export default class WorkGraph extends View {
         click: (_e, cx) => { this.openChanges(); cx.notify(); } }))
       .when(live, (el) => el.child(div().w(7).h(7).flex_none().rounded(7).bg(OK).loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(this.expanded
-        ? this.button(t, "size", "⤡ Back to panel", { tip: "Back to the side panel", click: (_e, cx) => { this.toggleSize(); cx.notify(); } })
+        ? (shared(`${MOD}.hidPanel`)?.panel || sidePanel()
+          ? this.button(t, "size", "⤡ Back to panel", { tip: "Back to the side panel", click: (_e, cx) => { this.toggleSize(); cx.notify(); } })
+          : this.button(t, "size", "Close", { tip: "Close the wide tab: no layout here has a Work Graph panel", click: (_e, cx) => { this.toggleSize(); cx.notify(); } }))
         : this.ghost(t, "size", ["⤢"], "Open wide", (_e, cx) => { this.toggleSize(); cx.notify(); }));
   }
 
