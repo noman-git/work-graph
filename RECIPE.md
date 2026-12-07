@@ -7,6 +7,8 @@ A panel that shows what the Claude Code session in the focused terminal does aga
 
 It opens as a side panel and expands to a wide tab with lanes. A Claude Code hook (the gate) makes Claude write a step line before it works. The mod reads transcripts, plan files and git, and it never writes to them.
 
+The mod folder alone shows nothing: it needs its `work-graph` helper program. Install both with `curl -fsSL https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.sh | sh` (Windows: `scripts/install.ps1`), or build the helper from `helper/` as **Built from** describes.
+
 ![Work Graph](preview.png)
 
 ## What you see
