@@ -9,7 +9,7 @@ It opens as a side panel and expands to a wide tab with lanes. A Claude Code hoo
 
 The mod folder alone shows nothing: it needs its `work-graph` helper program. Install both with `curl -fsSL https://raw.githubusercontent.com/noman-git/work-graph/main/scripts/install.sh | sh` (Windows: `scripts/install.ps1`), or build the helper from `helper/` as **Built from** describes.
 
-![Work Graph](preview.png)
+![Work Graph as a side panel beside a Claude Code terminal, with callouts on its parts](preview.png)
 
 ## What you see
 
